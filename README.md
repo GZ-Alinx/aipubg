@@ -1,21 +1,45 @@
 # SunOner2 PUBG 中文稳定版
 
 基于 [SunOner/sunone_aimbot_2](https://github.com/SunOner/sunone_aimbot_2)（MIT）修改的 PUBG 中文界面简化版。
-本仓库只保存源码；带 OpenCV、DirectML/ONNX Runtime、模型的一键构建离线包请到 **[Releases](../../releases/latest)** 下载。
+源码和预编译运行包都在本仓库。**不想安装编译工具的直接下载预编译包。**
 
 > 仅供学习、研究和测试。使用第三方辅助程序可能违反游戏用户协议并导致账号处罚，风险自负。
 
-## 下载最新版
+## 下载最新版（推荐，不需要 Visual Studio）
 
-打开 **[Releases](../../releases/latest)**，下载 `pubg-assist-v0.18.9-ui-polish-offline-full.zip`。
+打开 **[Releases](https://github.com/GZ-Alinx/sunone2-pubg-cn/releases/latest)**，下载：
 
-该 zip 已包含：
+**`pubg-assist-v0.18.9-prebuilt-win64.zip`（约 59MB）**
 
-- SunOner2 源码及本仓库的修改
-- OpenCV 4.13.0 DML 预编译文件
-- Microsoft.ML.OnnxRuntime.DirectML 1.22.0、Microsoft.AI.DirectML 1.15.4、CppWinRT、nlohmann/json
-- `yolo26s_pubg.onnx` PUBG head/body 检测模型（来源 NotAlley233/PUBG-AiAim，许可见 `THIRD_PARTY_NOTICES.md`）
-- `BUILD_AND_RUN.bat` 一键构建并启动脚本
+1. 解压到任意路径，例如 `M:\pubg-v0.18.9-prebuilt`。
+2. 双击 `Start_AI.bat`（或 `ai.exe`）。
+3. 按 `Home` 打开菜单。
+
+已带 `ai.exe`、模型、OpenCV、DirectML/ONNX Runtime 和 VC 运行库。**不需要 Visual Studio / CMake / Ninja，也不用联网下载依赖。**
+SHA-256：`4874db1b0fba12d8f533400ea27f0d14538ba179299fe526b9f3dcc08f15fabc`
+
+如果预编译包提示缺 DLL：
+
+```powershell
+Invoke-WebRequest 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile "$env:TEMP\vc_redist.x64.exe"
+Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive','/norestart' -Wait
+```
+
+## 从源码自己构建（可选）
+
+下载 `pubg-assist-v0.18.9-ui-polish-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
+
+1. 安装 Visual Studio Build Tools 的 C++ 工作负载和 CMake/Ninja：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\tools\setup_toolchain.ps1
+   powershell -ExecutionPolicy Bypass -File .\tools\setup_dml_env.ps1
+   ```
+2. 构建并运行：
+   ```powershell
+   .\BUILD_AND_RUN.bat
+   ```
+
+预编译包由仓库里的 [Windows prebuild workflow](.github/workflows/windows-prebuild.yml) 自动构建。
 
 ## 全新 Windows 环境
 
