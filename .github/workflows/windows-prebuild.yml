@@ -21,6 +21,12 @@ jobs:
           Invoke-WebRequest -Uri $url -OutFile $zip
           $kit = Join-Path $env:RUNNER_TEMP 'kit'
           Expand-Archive -LiteralPath $zip -DestinationPath $kit -Force
+          # ZIP entries have no reliable timezone. Mac-created ZIP times can land in
+          # the future on the UTC runner, causing ninja to re-run CMake 100 times.
+          $now = Get-Date
+          Get-ChildItem -LiteralPath $kit -Recurse -Force | ForEach-Object {
+            try { $_.LastWriteTime = $now; $_.CreationTime = $now } catch {}
+          }
           Get-ChildItem -LiteralPath $kit | Select-Object Name
 
       - name: Build DML ai.exe
