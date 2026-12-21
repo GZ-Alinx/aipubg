@@ -46,6 +46,12 @@ jobs:
           if (-not (Test-Path (Join-Path $rel 'ai.exe'))) { throw 'ai.exe was not produced' }
           New-Item -ItemType Directory -Force -Path (Join-Path $rel 'models') | Out-Null
           Copy-Item (Join-Path $src 'models\yolo26s_pubg.onnx') (Join-Path $rel 'models\yolo26s_pubg.onnx') -Force
+          # The dev kit gets these from Visual Studio. A prebuilt package must
+          # carry them app-locally, or a fresh Windows machine may fail to start ai.exe.
+          foreach ($dll in @('msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','vcruntime140.dll','vcruntime140_1.dll','vcruntime140_threads.dll','concrt140.dll','d3dcompiler_47.dll')) {
+            $p = Join-Path $env:WINDIR "System32\$dll"
+            if (Test-Path $p) { Copy-Item $p (Join-Path $rel $dll) -Force }
+          }
           @'
           @echo off
           cd /d "%~dp0"
