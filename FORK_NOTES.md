@@ -111,3 +111,8 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Section headers are amber; sidebar selected marker/hover, focus line, window hover accent all use the amber accent.
 - Restore baseline button is amber-brown; Apply & Save is green primary button.
 - No change to aim/recoil math or v0.18.10 logic; CTest still added to the Windows workflow.
+
+
+## v0.18.12 screenshot wrap fix
+- Launched the real v0.18.11 exe on a Windows runner with --node-editor-preview and captured the actual UI.
+- Screenshot exposed clipped long hint lines in Basic Settings (TextDisabled had no wrapping). Added SimpleHint() with PushTextWrapPos and converted all 14 hint lines plus the error text to wrapped layout.
