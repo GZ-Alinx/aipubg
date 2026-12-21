@@ -153,6 +153,6 @@ void draw_guide()
     GuideNote("3. Recoil does not work: Enable recoil compensation must be ON and both recoil trigger buttons must be held. Check Recoil strength is above 0 (baseline 1.0).");
     GuideNote("4. Other problems: open the PowerShell window and send its error lines, or send a screenshot of this page.");
     GuideNote("Trigger buttons: change Aim trigger button, Recoil trigger - zoom/ADS button and Recoil trigger - fire button at the bottom of Basic Settings. For multi-key bindings use the Hotkeys tab.");
-    GuideNote("Keys: Home = menu, F2 = exit, F3 = pause aiming, F4 = reload graphs from disk.");
+    GuideNote("Keys: F12 = open/close GUI, F2 = exit, F3 = pause aiming, F4 = reload graphs from disk.");
     GuideNote("Read-only help: this tab does not change your settings.");
 }

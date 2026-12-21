@@ -426,8 +426,8 @@ static void DrawTopNavigation()
     ImVec2 panelSize = ImGui::CalcTextSize(panel);
     draw->AddText(ImVec2(textX, window.y + (titleHeight - panelSize.y) * 0.5f), text, panel);
     textX += panelSize.x + 10.0f * scale;
-    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.13");
-    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.13");
+    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.14");
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.14");
 
     // Small green "loaded" status at the right of the title line.
     const char* loaded = SunZh::Zh("● Loaded");

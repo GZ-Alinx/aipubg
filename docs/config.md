@@ -246,7 +246,7 @@ CUDA capture can still create CPU copies when preview, debugging, data collectio
 | `button_exit` | `F2` | Exit hotkey. |
 | `button_pause` | `F3` | Pause hotkey. |
 | `button_reload_config` | `F4` | Reload application settings and workflow graphs. |
-| `button_open_overlay` | `Home` | Open overlay hotkey. |
+| `button_open_overlay` | `F12` | Open overlay hotkey. |
 | `enable_arrows_settings` | `false` | Enables arrow-key settings behavior. |
 
 Use `None` to disable a button where supported.

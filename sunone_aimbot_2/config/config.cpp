@@ -194,7 +194,7 @@ bool Config::loadConfig(const std::string& filename)
         button_exit = splitString("F2");
         button_pause = splitString("F3");
         button_reload_config = splitString("F4");
-        button_open_overlay = splitString("Home");
+        button_open_overlay = splitString("F12");
         enable_arrows_settings = false;
 
         // Overlay
@@ -517,7 +517,11 @@ bool Config::loadConfig(const std::string& filename)
     button_exit = splitString(get_string("button_exit", "F2"));
     button_pause = splitString(get_string("button_pause", "F3"));
     button_reload_config = splitString(get_string("button_reload_config", "F4"));
-    button_open_overlay = splitString(get_string("button_open_overlay", "Home"));
+    button_open_overlay = splitString(get_string("button_open_overlay", "F12"));
+    // v0.18.14: the old shared default was Home. Migrate untouched old
+    // configs so the new F12 binding works without deleting config.ini.
+    if (button_open_overlay.size() == 1 && button_open_overlay[0] == "Home")
+        button_open_overlay = splitString("F12");
     enable_arrows_settings = get_bool("enable_arrows_settings", false);
 
     // Overlay

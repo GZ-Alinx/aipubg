@@ -15,7 +15,7 @@ Build (DML, no CUDA/TensorRT SDK changes needed):
 2. Run `powershell -ExecutionPolicy Bypass -File .\build_dml.ps1` or `.\build_dml.bat` following its prompts.
 3. The build wrapper downloads OpenCV/DirectML dependencies if missing.
 4. After build, copy `models\yolo26s_pubg.onnx` to `build\dml\Release\models\` if the wrapper did not copy it.
-5. Run `build\dml\Release\ai.exe` from that folder. Home opens overlay, F2 exits.
+5. Run `build\dml\Release\ai.exe` from that folder. F12 opens overlay, F2 exits.
 
 This fork has NOT yet been compiled or run by the assistant. It is an upstream-code test candidate, not a production build.
 
@@ -42,7 +42,7 @@ This fork has NOT yet been compiled or run by the assistant. It is an upstream-c
 ## v0.18.2 offline bundle
 - Bundled the exact OpenCV 4.13.0 DML runtime (include + Release world lib/DLL + FFmpeg DLL) and the four restored NuGet packages plus nuget.exe.
 - Added `BUILD_AND_RUN.bat` and `README_中文.txt` at repo root.
-- Extract the whole folder to a fresh location, double-click BUILD_AND_RUN.bat, wait for the first compile, then Home opens the Chinese menu with the guide tab.
+- Extract the whole folder to a fresh location, double-click BUILD_AND_RUN.bat, wait for the first compile, then F12 opens the Chinese menu with the guide tab.
 
 
 ## v0.18.3 simplified UI
@@ -124,3 +124,9 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Removed the old sidebar group captions, the repeated in-page title, and all 14 per-control hint paragraphs. Basic Settings is now label + control only.
 - Window controls recolored to warm charcoal.
 - Logic unchanged; CTest still runs in the Windows workflow.
+
+
+## v0.18.14 F12 overlay hotkey
+- User reported Home did not open the GUI. Default GUI toggle changed from Home to F12 in both new configs and load fallback.
+- Migration: if an existing config.ini still has the old default button_open_overlay = Home (single key), it is changed to F12 on load. Custom multi-key binds are untouched.
+- Help text/docs updated to F12 = open/close GUI. Other keys remain F2 exit, F3 pause, F4 reload.
