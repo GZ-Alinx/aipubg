@@ -122,11 +122,34 @@ bool HasRedZeroGlyph(const cv::Mat& bgra)
     return false;
 }
 
+bool HasWhiteAmmoDigits(const cv::Mat& bgra)
+{
+    if (bgra.empty() || bgra.type() != CV_8UC4 || bgra.cols < 10 || bgra.rows < 10)
+        return false;
+    cv::Mat gray, bright;
+    cv::cvtColor(bgra, gray, cv::COLOR_BGRA2GRAY);
+    cv::threshold(gray, bright, 190, 255, cv::THRESH_BINARY);
+    std::vector<std::vector<cv::Point>> contours;
+    cv::findContours(bright, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+    for (const auto& contour : contours)
+    {
+        const cv::Rect r = cv::boundingRect(contour);
+        if (r.height < std::max(5, static_cast<int>(std::lround(bgra.rows * 0.45))))
+            continue;
+        if (r.width < 2 || r.width > bgra.cols / 2 || r.width > r.height)
+            continue;
+        return true;
+    }
+    return false;
+}
+
 // Returns false on a failed screen copy. The caller then keeps its previous
-// ammo state instead of assuming that the magazine was refilled.
-bool CaptureAmmoHudRedZero(bool& redZero)
+// ammo state. normalDigits means white (loaded) ammo digits are visible; a red
+// zero and normal digits are mutually exclusive in this small HUD strip.
+bool CaptureAmmoHudState(bool& redZero, bool& normalDigits)
 {
     redZero = false;
+    normalDigits = false;
     const int sw = ::GetSystemMetrics(SM_CXSCREEN);
     const int sh = ::GetSystemMetrics(SM_CYSCREEN);
     if (sw < 640 || sh < 480) return false;
@@ -166,6 +189,7 @@ bool CaptureAmmoHudRedZero(bool& redZero)
         if (::GetDIBits(memory, bitmap, 0, roiH, bgra.data, &info, DIB_RGB_COLORS) == roiH)
         {
             redZero = HasRedZeroGlyph(bgra);
+            normalDigits = !redZero && HasWhiteAmmoDigits(bgra);
             success = true;
         }
     }
@@ -523,8 +547,13 @@ void mouseThreadFunction(MouseThread& mouseThread)
                 graphActionNow - lastAmmoHudSample >= std::chrono::milliseconds(80))
             {
                 lastAmmoHudSample = graphActionNow;
-                bool redZero = false;
-                if (CaptureAmmoHudRedZero(redZero)) ammoHudEmpty = redZero;
+                bool redZero = false, normalDigits = false;
+                if (CaptureAmmoHudState(redZero, normalDigits))
+                {
+                    if (redZero) ammoHudEmpty = true;
+                    else if (normalDigits) ammoHudEmpty = false;
+                    // Neither glyph: HUD hidden/between animations; keep state.
+                }
             }
         }
         else ammoHudEmpty = false;
