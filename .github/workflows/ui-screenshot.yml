@@ -109,12 +109,14 @@ jobs:
           # Verify the new F12 global hotkey really hides and re-shows this window.
           $visibleBefore = [W]::IsWindowVisible($handle)
           [W]::keybd_event(0x7B, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
           [W]::keybd_event(0x7B, 0, 2, [UIntPtr]::Zero)
-          Start-Sleep -Milliseconds 900
+          Start-Sleep -Milliseconds 700
           $hiddenAfterF12 = -not [W]::IsWindowVisible($handle)
           [W]::keybd_event(0x7B, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
           [W]::keybd_event(0x7B, 0, 2, [UIntPtr]::Zero)
-          Start-Sleep -Milliseconds 900
+          Start-Sleep -Milliseconds 700
           $shownAfterF12 = [W]::IsWindowVisible($handle)
           Write-Host "F12_TOGGLE before=$visibleBefore hiddenAfterFirst=$hiddenAfterF12 shownAfterSecond=$shownAfterF12"
           if (-not $visibleBefore -or -not $hiddenAfterF12 -or -not $shownAfterF12) { throw 'F12 toggle verification failed' }
