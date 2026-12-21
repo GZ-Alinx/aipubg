@@ -75,12 +75,14 @@ bool Config::loadConfig(const std::string& filename)
         head_y_offset = 0.05f;
         auto_aim = false;
         tracker_enabled = true;
+        ammo_guard_enabled = true;
 
         // Mouse
         fovX = 106;
         fovY = 74;
         minSpeedMultiplier = 0.02f;
         maxSpeedMultiplier = 0.02f;
+        aim_deadzone_px = 2;
 
         predictionInterval = 0.02f;
         prediction_futurePositions = 20;
@@ -400,12 +402,14 @@ bool Config::loadConfig(const std::string& filename)
     head_y_offset = (float)get_double("head_y_offset", 0.05);
     auto_aim = get_bool("auto_aim", false);
     tracker_enabled = get_bool("tracker_enabled", true);
+    ammo_guard_enabled = get_bool("ammo_guard_enabled", true);
 
     // Mouse
     fovX = get_long("fovX", 106);
     fovY = get_long("fovY", 74);
     minSpeedMultiplier = (float)get_double("minSpeedMultiplier", 0.02);
     maxSpeedMultiplier = (float)get_double("maxSpeedMultiplier", 0.02);
+    aim_deadzone_px = (int)std::clamp<long>(get_long("aim_deadzone_px", 2), 1, 50);
 
     predictionInterval = (float)get_double("predictionInterval", 0.02);
     prediction_futurePositions = get_long("prediction_futurePositions", 20);
@@ -701,7 +705,8 @@ bool Config::saveConfig(const std::string& filename)
         << "body_y_offset = " << body_y_offset << "\n"
         << "head_y_offset = " << head_y_offset << "\n"
         << "auto_aim = " << (auto_aim ? "true" : "false") << "\n"
-        << "tracker_enabled = " << (tracker_enabled ? "true" : "false") << "\n\n";
+        << "tracker_enabled = " << (tracker_enabled ? "true" : "false") << "\n"
+        << "ammo_guard_enabled = " << (ammo_guard_enabled ? "true" : "false") << "\n\n";
 
     // Mouse
     file << "# Mouse move\n"
@@ -709,6 +714,7 @@ bool Config::saveConfig(const std::string& filename)
         << "fovY = " << fovY << "\n"
         << "minSpeedMultiplier = " << minSpeedMultiplier << "\n"
         << "maxSpeedMultiplier = " << maxSpeedMultiplier << "\n"
+        << "aim_deadzone_px = " << aim_deadzone_px << "\n"
 
         << std::fixed << std::setprecision(2)
         << "predictionInterval = " << predictionInterval << "\n"

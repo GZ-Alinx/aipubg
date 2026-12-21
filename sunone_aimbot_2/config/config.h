@@ -33,12 +33,14 @@ public:
     float head_y_offset;
     bool auto_aim;
     bool tracker_enabled;
+    bool ammo_guard_enabled; // pause aim/recoil when the HUD shows a red zero ammo digit
 
     // Mouse
     int fovX;
     int fovY;
     float minSpeedMultiplier;
     float maxSpeedMultiplier;
+    int aim_deadzone_px; // 1-50, stop tiny mouse moves near the aim point
 
     float predictionInterval;
     int prediction_futurePositions;

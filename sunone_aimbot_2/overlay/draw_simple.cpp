@@ -164,6 +164,13 @@ void draw_simple_settings()
         if (ok) speedDirty = false;
     }
 
+    int deadzone = std::clamp(config.aim_deadzone_px, 1, 50);
+    if (OverlayUI::SliderIntRow("Aim dead zone (px)", &deadzone, 1, 50))
+    {
+        config.aim_deadzone_px = deadzone;
+        OverlayConfig_MarkDirty();
+    }
+
     bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
     if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
     {
@@ -241,6 +248,14 @@ void draw_simple_settings()
         const bool modern = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", showBoxes ? 1.0 : 0.0, firstMessage);
         const bool legacy = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RenderOverlay), "enabled", showBoxes ? 1.0 : 0.0, legacyMessage);
         report(modern || legacy, modern ? legacyMessage : firstMessage);
+    }
+
+    SimpleSection("Ammo guard");
+    bool ammoGuard = config.ammo_guard_enabled;
+    if (OverlayUI::CheckboxRow("Pause aim + recoil when the magazine is empty (screen HUD)", &ammoGuard))
+    {
+        config.ammo_guard_enabled = ammoGuard;
+        OverlayConfig_MarkDirty();
     }
 
     SimpleSection("Display");

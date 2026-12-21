@@ -69,6 +69,111 @@ struct SelectionState
     int missedFrames = 0;
     std::chrono::steady_clock::time_point updatedAt{};
 };
+
+// PUBG's displayed magazine count is centred near the bottom of the gameplay
+// HUD. The ROI follows the 3440x1440 layout (90x48 px, top y=1318), scaled by
+// screen height and centred horizontally. A red '0' has a hollow centre; this
+// separates it from a solid red damage/flash patch. Screen pixels only.
+bool HasRedZeroGlyph(const cv::Mat& bgra)
+{
+    if (bgra.empty() || bgra.type() != CV_8UC4 || bgra.cols < 10 || bgra.rows < 10)
+        return false;
+    cv::Mat bgr, hsv, low, high, red;
+    cv::cvtColor(bgra, bgr, cv::COLOR_BGRA2BGR);
+    cv::cvtColor(bgr, hsv, cv::COLOR_BGR2HSV);
+    cv::inRange(hsv, cv::Scalar(0, 90, 70), cv::Scalar(14, 255, 255), low);
+    cv::inRange(hsv, cv::Scalar(165, 90, 70), cv::Scalar(179, 255, 255), high);
+    cv::bitwise_or(low, high, red);
+    std::vector<std::vector<cv::Point>> contours;
+    std::vector<cv::Vec4i> hierarchy;
+    cv::findContours(red, contours, hierarchy, cv::RETR_CCOMP, cv::CHAIN_APPROX_SIMPLE);
+    for (std::size_t i = 0; i < contours.size(); ++i)
+    {
+        if (hierarchy[i][3] != -1) continue; // outer contours only
+        const cv::Rect r = cv::boundingRect(contours[i]);
+        if (r.height < std::max(5, static_cast<int>(std::lround(bgra.rows * 0.45))))
+            continue;
+        if (r.width < 2 || r.width > bgra.cols / 2 || r.width > r.height)
+            continue;
+        if (cv::contourArea(contours[i]) < bgra.rows * bgra.cols * 0.015)
+            continue;
+        // Zero has exactly one central hole. Six/nine also have a hole but off
+        // centre; eight has two holes and will fail the single-hole check.
+        int holes = 0;
+        double holeArea = 0.0;
+        double holeCenterY = 0.0;
+        for (int k = hierarchy[i][2]; k >= 0; k = hierarchy[k][0])
+        {
+            ++holes;
+            const double area = cv::contourArea(contours[k]);
+            if (area > holeArea)
+            {
+                holeArea = area;
+                const cv::Moments m = cv::moments(contours[k]);
+                holeCenterY = m.m00 > 0 ? m.m01 / m.m00 : r.y;
+            }
+        }
+        if (holes != 1 || holeArea < r.width * r.height * 0.12)
+            continue;
+        if (holeCenterY < r.y + r.height * 0.34 || holeCenterY > r.y + r.height * 0.66)
+            continue;
+        return true;
+    }
+    return false;
+}
+
+// Returns false on a failed screen copy. The caller then keeps its previous
+// ammo state instead of assuming that the magazine was refilled.
+bool CaptureAmmoHudRedZero(bool& redZero)
+{
+    redZero = false;
+    const int sw = ::GetSystemMetrics(SM_CXSCREEN);
+    const int sh = ::GetSystemMetrics(SM_CYSCREEN);
+    if (sw < 640 || sh < 480) return false;
+    const double scale = std::clamp(static_cast<double>(sh) / 1440.0, 0.5, 2.0);
+    const int roiW = std::max(10, static_cast<int>(std::lround(90.0 * scale)));
+    const int roiH = std::max(8, static_cast<int>(std::lround(48.0 * scale)));
+    const int x = (sw - roiW) / 2;
+    const int y = static_cast<int>(std::lround(sh * (1318.0 / 1440.0)));
+    if (x < 0 || y < 0 || x + roiW > sw || y + roiH > sh) return false;
+
+    HDC screen = ::GetDC(nullptr);
+    if (!screen) return false;
+    HDC memory = ::CreateCompatibleDC(screen);
+    HBITMAP bitmap = memory ? ::CreateCompatibleBitmap(screen, roiW, roiH) : nullptr;
+    if (!memory || !bitmap)
+    {
+        if (bitmap) ::DeleteObject(bitmap);
+        if (memory) ::DeleteDC(memory);
+        ::ReleaseDC(nullptr, screen);
+        return false;
+    }
+    HGDIOBJ old = ::SelectObject(memory, bitmap);
+    const BOOL blt = old ? ::BitBlt(memory, 0, 0, roiW, roiH, screen, x, y, SRCCOPY | CAPTUREBLT) : FALSE;
+    if (old) ::SelectObject(memory, old);
+
+    bool success = false;
+    if (blt)
+    {
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = roiW;
+        info.bmiHeader.biHeight = -roiH; // top-down DIB
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        cv::Mat bgra(roiH, roiW, CV_8UC4);
+        if (::GetDIBits(memory, bitmap, 0, roiH, bgra.data, &info, DIB_RGB_COLORS) == roiH)
+        {
+            redZero = HasRedZeroGlyph(bgra);
+            success = true;
+        }
+    }
+    ::DeleteObject(bitmap);
+    ::DeleteDC(memory);
+    ::ReleaseDC(nullptr, screen);
+    return success;
+}
 }
 
 void createInputDevices();
@@ -101,9 +206,13 @@ void mouseThreadFunction(MouseThread& mouseThread)
     std::unordered_map<int, NodeGraph::Movement> windCache;
     bool inputWasCaptured = false;
     double recoilRemainder = 0.0;
+    bool ammoHudEmpty = false;
+    std::chrono::steady_clock::time_point lastTargetSeenAt{};
+    std::chrono::steady_clock::time_point lastAmmoHudSample{};
 
     auto resetSelections = [&]() {
         recoilRemainder = 0.0;
+        lastTargetSeenAt = {};
         selectionStates.clear();
         predictionCache.clear();
         motionCache.clear();
@@ -119,12 +228,16 @@ void mouseThreadFunction(MouseThread& mouseThread)
     {
         bool hasNewDetection = false;
         int detectionResolution = 0;
+        int aimDeadzonePx = 0;
+        bool ammoGuardEnabled = false;
         bool pausedNow = false;
         std::uint64_t observationGeneration = controlGeneration;
 
         {
             std::lock_guard<std::mutex> cfgLock(configMutex);
             detectionResolution = config.detection_resolution;
+            aimDeadzonePx = config.aim_deadzone_px;
+            ammoGuardEnabled = config.ammo_guard_enabled;
         }
 
         const bool aimingNow = aiming.load();
@@ -172,6 +285,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         if (input_method_changed.exchange(false))
         {
             recoilRemainder = 0.0;
+            lastTargetSeenAt = {};
             createInputDevices();
             assignInputDevices();
         }
@@ -199,6 +313,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         if (pausedNow)
         {
             recoilRemainder = 0.0;
+            lastTargetSeenAt = {};
             graphAimActive = false;
             NodeGraph::Context pausedContext;
             pausedContext.inputCaptured = inputCaptured;
@@ -381,6 +496,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         if(editorInputCaptured.load())
         {
             recoilRemainder = 0.0;
+            lastTargetSeenAt = {};
             graphAimActive=false;mouseThread.clearQueuedMoves();mouseThread.releaseMouse();continue;
         }
         // If publication raced the pre-evaluation revision snapshot, discard
@@ -394,11 +510,32 @@ void mouseThreadFunction(MouseThread& mouseThread)
             continue;
         }
 
-        graphAimActive = actions.valid && actions.aim;
+        const auto graphActionNow = std::chrono::steady_clock::now();
+        if (actions.valid && actions.aim) lastTargetSeenAt = graphActionNow;
+        const bool targetSeenRecently = lastTargetSeenAt.time_since_epoch().count() != 0 &&
+            graphActionNow - lastTargetSeenAt <= std::chrono::seconds(3);
 
-        if (actions.valid && actions.aim && hasNewDetection)
+        // Sample the small bottom-centre ammo strip ~12 Hz. A failed screen
+        // copy keeps the previous state rather than assuming a reload finished.
+        if (ammoGuardEnabled)
+        {
+            if (lastAmmoHudSample.time_since_epoch().count() == 0 ||
+                graphActionNow - lastAmmoHudSample >= std::chrono::milliseconds(80))
+            {
+                lastAmmoHudSample = graphActionNow;
+                bool redZero = false;
+                if (CaptureAmmoHudRedZero(redZero)) ammoHudEmpty = redZero;
+            }
+        }
+        else ammoHudEmpty = false;
+        const bool ammoBlocked = ammoGuardEnabled && ammoHudEmpty;
+        const bool aimInsideDeadzone = actions.valid && actions.aim && aimDeadzonePx > 0 &&
+            std::hypot(actions.aimPoint.x - context.center.x, actions.aimPoint.y - context.center.y) <= aimDeadzonePx;
+
+        graphAimActive = actions.valid && actions.aim;
+        if (actions.valid && actions.aim && hasNewDetection && !ammoBlocked && !aimInsideDeadzone)
             for(const auto& movement:actions.movements)mouseThread.dispatchGraphMovement(movement);
-        else if (!actions.valid || !actions.aim)
+        else if (!actions.valid || !actions.aim || ammoBlocked || aimInsideDeadzone)
             mouseThread.clearQueuedMoves();
 
         // Stateful nodes belong to every evaluated branch, including conditions
@@ -416,12 +553,12 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
         // Scope and activation are explicit graph nodes. Runtime only enforces
         // current observed-target ownership and the capture generation gate.
-        if (actions.valid && actions.autoShoot && actions.shootTarget.valid && actions.shootTarget.observed)
+        if (!ammoBlocked && actions.valid && actions.autoShoot && actions.shootTarget.valid && actions.shootTarget.observed)
             mouseThread.pressMouse();
         else
             mouseThread.releaseMouse();
 
-        if (actions.valid && actions.recoil && std::isfinite(actions.recoilStrength) && actions.recoilStrength != 0)
+        if (!ammoBlocked && actions.valid && actions.recoil && targetSeenRecently && std::isfinite(actions.recoilStrength) && actions.recoilStrength != 0)
         {
             // Device counts are integers. Carry sub-count strength between
             // active ticks instead of truncating each tick's movement to zero.

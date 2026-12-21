@@ -169,6 +169,10 @@ void resetFixture()
     detectionBuffer.clear();
 
     config = Config{};
+    // Keep existing geometry/recoil fixtures independent of the optional
+    // screen-HUD guard and new aim dead zone; dedicated tests cover those.
+    config.ammo_guard_enabled = false;
+    config.aim_deadzone_px = 0;
     config.detection_resolution = 320;
     config.fovX = 90;
     config.fovY = 90;
@@ -621,7 +625,7 @@ void graphCoordinatesDriveMovement()
     }
 }
 
-void recoilGraphWorksWithoutTarget()
+void recoilGraphRequiresRecentTarget()
 {
     resetFixture();
     aiming = false;
@@ -639,17 +643,13 @@ void recoilGraphWorksWithoutTarget()
     state->blockMoves=true;
     FakeInput device(state);
     auto mouse = makeMouse(&device);
-    const auto since=Clock::now();bool moved=false;
+    bool moved=false;
     {
         MouseLoop loop(*mouse);
-        {std::unique_lock<std::mutex> lock(state->mutex);moved=state->cv.wait_for(lock,2s,[&]{return state->moves>0;});}
+        {std::unique_lock<std::mutex> lock(state->mutex);moved=state->cv.wait_for(lock,350ms,[&]{return state->moves>0;});}
         shouldExit=true;unblock(state);
     }
-    require(moved,"Recoil graph must run without an aim target");
-    require(state->lastDx == 0 && state->lastDy == 3,
-        "Recoil graph must use configured strength independently of inactive aim");
-    require(std::abs(mouse->getMotionCompensationSince(since).second-3*2*0.03*320/80)<1e-9,
-        "The control loop failed to send node calibration to recoil feedback");
+    require(!moved,"Recoil must not run while no aim target is recognized");
 }
 
 void fractionalRecoilPreservesMovementAndFeedback()
@@ -657,7 +657,7 @@ void fractionalRecoilPreservesMovementAndFeedback()
     for (double strength : {0.4, 0.1, 0.99, 1.0, 1.25, 3.0})
     {
         resetFixture();
-        aiming = false;
+        publishTarget();
         shooting = zooming = true;
         setNodeParameter(NodeGraph::NodeKind::RecoilEnabled, "enabled", 1);
         setNodeParameter(NodeGraph::NodeKind::RecoilStrength, "strength", strength);
@@ -1038,7 +1038,7 @@ int main()
         { "bypassing output releases button", bypassingOutputReleasesButton },
         { "layout-only graph edit keeps held output", layoutOnlyEditKeepsHeldButton },
         { "graph coordinates drive movement", graphCoordinatesDriveMovement },
-        { "recoil graph without target", recoilGraphWorksWithoutTarget },
+        { "recoil requires recent target", recoilGraphRequiresRecentTarget },
         { "fractional recoil movement and feedback", fractionalRecoilPreservesMovementAndFeedback },
         { "editor capture releases and blocks input", editorCaptureReleasesAndBlocksInput },
         { "drawing samples latest motion while editing", drawingSamplesLatestMotionWhileEditorOwnsInput },

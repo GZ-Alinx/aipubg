@@ -138,3 +138,10 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - New defaults: overlay_exclude_from_capture=false, overlay_opacity=255.
 - Migration: when loading an old config with the old default pair (opacity 225 + exclude true), set opacity 255 and exclude false. Other combinations are preserved.
 - Basic Settings -> Display now exposes UI opacity (252-255) and "Show UI in screen capture / cloud desktop" (inverse of overlay_exclude_from_capture), so this is adjustable in the simple UI.
+
+
+## v0.18.16 target-gated recoil + aim deadzone + empty-mag HUD guard
+- Recoil now requires a currently valid aim target (actions.aim). It remains allowed for at most 3 seconds after the last valid target, then stops; a new target immediately re-enables it. Timer resets on pause/menu/input generation/graph changes.
+- Aim dead zone: config.aim_deadzone_px, default 2, adjustable 1-50 in Basic Settings. If the prepared aim point is within that many detector pixels of the screen centre, queued aim movement is cleared and no new movement is sent. Recoil math is untouched.
+- Empty-mag HUD guard: config.ammo_guard_enabled (default true). Samples a small bottom-centre HUD region (90x48 at 1440 height, top y=1318, scaled by screen height) via GDI roughly 12 times/sec. Looks for a red hollow digit-0 glyph with one central hole. On confirmation it suppresses aim movement, auto shoot and recoil; when red zero disappears, it resumes immediately. Failed screen reads keep the last state.
+- Basic Settings now exposes Aim deadzone (px) and the ammo guard checkbox. Tests isolate the two new gates via config=off in resetFixture; recoil tests updated to require a target.
