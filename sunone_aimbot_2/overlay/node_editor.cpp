@@ -5216,11 +5216,6 @@ void NodeEditor_ProcessPendingActions()
         std::string error;
         if(command.reload)
         {
-            if(editor.dirty&&!editor.loadFailed)
-            {
-                std::string flushError;
-                if(!NodeEditor_SaveNow(flushError))continue;
-            }
             NodeEditor_EndInteraction(true);
             Workspace imported;std::ifstream file(GraphFile,std::ios::binary|std::ios::ate);std::string data;
             if(!file||file.tellg()<0||file.tellg()>static_cast<std::streamoff>(MaxWorkspaceBytes))error="Cannot read node_graphs.ini (maximum 4 MiB).";
