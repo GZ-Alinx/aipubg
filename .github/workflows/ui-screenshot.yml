@@ -1,0 +1,100 @@
+name: Screenshot actual Windows UI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshot:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Download prebuilt v0.18.11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'pubg-assist-v0.18.11-prebuilt-win64.zip'
+          $zip = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.11/$asset" -OutFile $zip
+          $dest = Join-Path $env:RUNNER_TEMP 'ui_preview'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+          Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.11-prebuilt" | Select-Object Name,Length
+          Get-ChildItem C:\Windows\Fonts -Filter 'msyh*' -ErrorAction SilentlyContinue | Select-Object Name
+
+      - name: Launch preview and capture window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.11-prebuilt'
+          $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -ArgumentList '--node-editor-preview' -WorkingDirectory $app -PassThru
+          Write-Host "PID=$($p.Id)"
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+}
+"@
+          $deadline = (Get-Date).AddSeconds(30)
+          $handle = [IntPtr]::Zero
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (-not $proc) { throw "ai.exe exited before showing a window" }
+            $proc.Refresh()
+            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $handle = $proc.MainWindowHandle; break }
+          }
+          if ($handle -eq [IntPtr]::Zero) { throw "ai.exe did not create a main window within 30s" }
+          [W]::ShowWindow($handle, 5) | Out-Null
+          [W]::SetForegroundWindow($handle) | Out-Null
+          Start-Sleep -Seconds 3
+          $r = New-Object W+RECT
+          if (-not [W]::GetWindowRect($handle, [ref]$r)) { throw 'GetWindowRect failed' }
+          $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
+          Write-Host "WINDOW handle=$handle rect=$($r.Left),$($r.Top) size=${w}x${h}"
+          $bmp = New-Object System.Drawing.Bitmap $w, $h
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+          $g.Dispose()
+          $shot = Join-Path $out 'simple-settings.png'
+          $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+          Write-Host "Saved $shot ($((Get-Item $shot).Length) bytes)"
+          # Also capture full screen to help diagnose cropping/placement.
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $full = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $g2 = [System.Drawing.Graphics]::FromImage($full)
+          $g2.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $g2.Dispose()
+          $full.Save((Join-Path $out 'screen.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $full.Dispose()
+          # PrintWindow fallback is useful if the runner desktop compositor hides DX output.
+          $bmp2 = New-Object System.Drawing.Bitmap $w, $h
+          $g3 = [System.Drawing.Graphics]::FromImage($bmp2)
+          $hdc = $g3.GetHdc()
+          $ok = [W]::PrintWindow($handle, $hdc, 2)
+          $g3.ReleaseHdc($hdc); $g3.Dispose()
+          $bmp2.Save((Join-Path $out 'printwindow.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp2.Dispose()
+          Write-Host "PrintWindow=$ok"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Write-Host '--- screenshot files ---'
+          Get-ChildItem $out | Select-Object Name,Length
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshot-v0.18.11
+          path: ${{ runner.temp }}/ui-shot
+          if-no-files-found: error
+          retention-days: 14
