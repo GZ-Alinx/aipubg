@@ -94,7 +94,7 @@ void testCatalogCardWrapsFullValuesAndReusesLayout()
             const bool model=modelPathInput(preview.kind,def.inputs[pin].defaultParameter);
             const float padding=model?26.0f:8.0f;
             const auto& value=catalogDefaultValue(preview.display.defaults[pin]);
-            const float labelHeight=ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(),FLT_MAX,row.labelWidth,def.inputs[pin].name).y;
+            const float labelHeight=ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(),FLT_MAX,row.labelWidth,SunZh::Zh(def.inputs[pin].name)).y;
             const float valueHeight=ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(),FLT_MAX,std::max(1.0f,row.valueWidth-padding),value.c_str()).y;
             require(labelHeight<=row.height&&row.valueY+valueHeight<=row.height&&row.valueX+row.valueWidth<=width-12-(pin<def.outputs.size()?row.outputWidth+16:0)+0.1f,"A full label/default overlaps another row or output port");
             if(model)require(value=='"'+path+'"'&&valueHeight>ImGui::GetFontSize(),"The model path is shortened instead of wrapping inside the node");
