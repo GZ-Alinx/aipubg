@@ -145,3 +145,12 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Aim dead zone: config.aim_deadzone_px, default 2, adjustable 1-50 in Basic Settings. If the prepared aim point is within that many detector pixels of the screen centre, queued aim movement is cleared and no new movement is sent. Recoil math is untouched.
 - Empty-mag HUD guard: config.ammo_guard_enabled (default true). Samples a small bottom-centre HUD region (90x48 at 1440 height, top y=1318, scaled by screen height) via GDI roughly 12 times/sec. A red hollow digit-0 glyph with one central hole sets empty=true. It stays blocked until normal white ammo digits are detected again; a failed read or hidden HUD keeps the previous state. While empty, aim movement, auto shoot and recoil are suppressed.
 - Basic Settings now exposes Aim deadzone (px) and the ammo guard checkbox. Tests isolate the two new gates via config=off in resetFixture; recoil tests updated to require a target.
+
+
+## v0.18.17 empirical HUD calibration (real gameplay video)
+- Downloaded real PUBG PC no-ammo chapter at 1280x720 and 1920x1080 and inspected frames (see docs/ammo_hud_validation.md).
+- Measured red zero: 12x20 px at 720p, 16x30 px at 1080p, centered horizontally; actual top is ~91% screen height. Confirmed it is a bright-red hollow digit 0; normal ammo digits are white. Low/normal digits were not mistaken for red zero.
+- Tuned ammo ROI from 90x48 top=1318 to 90x64 top=1296 at 1440 height so v0.18.16's top edge no longer clips the real red-zero glyph. Sampling raised to ~20 Hz (50ms).
+- Replayed the detector logic over all 3600 frames of the 60s 720p clip: red-zero triggered only during the real empty windows (3.55-4.05s and 12.10-12.18s), with no false red-zero during normal digits or hidden-HUD reload intervals.
+- State machine deliberately waits for white ammo digits after empty; in 1080p reload the red zero disappears at 2.05s, HUD digits are absent until 2.77s, and white digits return at 2.77s, so it keeps aim/recoil blocked during that gap.
+- FORK_NOTES/README_CN updated; no change to user's validated v0.18.4 recoil/aim parameters.

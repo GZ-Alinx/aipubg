@@ -71,9 +71,12 @@ struct SelectionState
 };
 
 // PUBG's displayed magazine count is centred near the bottom of the gameplay
-// HUD. The ROI follows the 3440x1440 layout (90x48 px, top y=1318), scaled by
-// screen height and centred horizontally. A red '0' has a hollow centre; this
-// separates it from a solid red damage/flash patch. Screen pixels only.
+// HUD. The ROI was checked against real 1280x720 and 1920x1080 PUBG PC gameplay:
+// red zero glyphs are about 10x20 px at 720p and 16x30 px at 1080p, with the
+// glyph top around 91% of screen height. 90x64 px at 1440 height (top y=1296),
+// centred horizontally and scaled by screen height, leaves a little margin
+// above the glyph. A red '0' has a hollow centre; this separates it from solid
+// red damage/flash patches. Screen pixels only.
 bool HasRedZeroGlyph(const cv::Mat& bgra)
 {
     if (bgra.empty() || bgra.type() != CV_8UC4 || bgra.cols < 10 || bgra.rows < 10)
@@ -155,9 +158,9 @@ bool CaptureAmmoHudState(bool& redZero, bool& normalDigits)
     if (sw < 640 || sh < 480) return false;
     const double scale = std::clamp(static_cast<double>(sh) / 1440.0, 0.5, 2.0);
     const int roiW = std::max(10, static_cast<int>(std::lround(90.0 * scale)));
-    const int roiH = std::max(8, static_cast<int>(std::lround(48.0 * scale)));
+    const int roiH = std::max(8, static_cast<int>(std::lround(64.0 * scale)));
     const int x = (sw - roiW) / 2;
-    const int y = static_cast<int>(std::lround(sh * (1318.0 / 1440.0)));
+    const int y = static_cast<int>(std::lround(sh * (1296.0 / 1440.0)));
     if (x < 0 || y < 0 || x + roiW > sw || y + roiH > sh) return false;
 
     HDC screen = ::GetDC(nullptr);
@@ -539,12 +542,12 @@ void mouseThreadFunction(MouseThread& mouseThread)
         const bool targetSeenRecently = lastTargetSeenAt.time_since_epoch().count() != 0 &&
             graphActionNow - lastTargetSeenAt <= std::chrono::seconds(3);
 
-        // Sample the small bottom-centre ammo strip ~12 Hz. A failed screen
+        // Sample the small bottom-centre ammo strip ~20 Hz. A failed screen
         // copy keeps the previous state rather than assuming a reload finished.
         if (ammoGuardEnabled)
         {
             if (lastAmmoHudSample.time_since_epoch().count() == 0 ||
-                graphActionNow - lastAmmoHudSample >= std::chrono::milliseconds(80))
+                graphActionNow - lastAmmoHudSample >= std::chrono::milliseconds(50))
             {
                 lastAmmoHudSample = graphActionNow;
                 bool redZero = false, normalDigits = false;
