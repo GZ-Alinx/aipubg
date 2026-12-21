@@ -1,0 +1,74 @@
+name: Test F12 in normal startup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Download v0.18.14 prebuilt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'pubg-assist-v0.18.14-prebuilt-win64.zip'
+          $zip = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.14/$asset" -OutFile $zip
+          $dest = Join-Path $env:RUNNER_TEMP 'normal_preview'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+      - name: Launch normal ai.exe and test F12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $app = Join-Path $env:RUNNER_TEMP 'normal_preview\pubg-assist-v0.18.14-prebuilt'
+          $out = Join-Path $env:RUNNER_TEMP 'normal-test'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $so = Join-Path $out 'stdout.log'; $se = Join-Path $out 'stderr.log'
+          $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -WorkingDirectory $app -PassThru -RedirectStandardOutput $so -RedirectStandardError $se
+          Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class N {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+}
+"@
+          $deadline=(Get-Date).AddSeconds(40); $h=[IntPtr]::Zero
+          while((Get-Date)-lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            if($p.HasExited){ break }
+            $h=[N]::FindWindowW('Chrome', $null)
+            if($h -ne [IntPtr]::Zero){ break }
+          }
+          Write-Host "normal process exited=$($p.HasExited) code=$(if($p.HasExited){$p.ExitCode}else{'running'}) hwnd=$h"
+          $before = if($h -ne [IntPtr]::Zero){[N]::IsWindowVisible($h)}else{$false}
+          Write-Host "NORMAL_VISIBLE_BEFORE_F12=$before"
+          if($h -ne [IntPtr]::Zero) {
+            [N]::keybd_event(0x7B,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+            [N]::keybd_event(0x7B,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 700
+            $after=[N]::IsWindowVisible($h)
+            Write-Host "NORMAL_VISIBLE_AFTER_F12=$after"
+            Add-Type -AssemblyName System.Drawing; Add-Type -AssemblyName System.Windows.Forms
+            $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height
+            $g=[System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $g.Dispose()
+            $bmp.Save((Join-Path $out 'normal-after-f12-screen.png'),[System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+          }
+          Get-Content (Join-Path $app 'config.ini') -ErrorAction SilentlyContinue | Select-String -Pattern 'overlay_exclude_from_capture|button_open_overlay|overlay_opacity' | ForEach-Object { Write-Host "CONFIG $_" }
+          Write-Host '--- stdout tail ---'; if(Test-Path $so){Get-Content $so -Tail 30}
+          Write-Host '--- stderr tail ---'; if(Test-Path $se){Get-Content $se -Tail 30}
+          if(-not $p.HasExited){Stop-Process -Id $p.Id -Force}
+          if($h -eq [IntPtr]::Zero -or -not $before -or -not $after){throw 'normal F12 test failed'}
+      - name: Upload normal test data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-test-v0.18.14
+          path: ${{ runner.temp }}/normal-test
+          if-no-files-found: warn
