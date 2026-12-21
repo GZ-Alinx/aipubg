@@ -2622,7 +2622,19 @@ Actions Service::evaluateDomain(const Context& context,bool vision,bool configur
                 out = target({});
                 out.valid=false;
                 if (valid && context.selectTarget)
-                {actions.activeSelectionKeys.push_back(nodeKey);out=target(context.selectTarget(nodeKey,inputs[0].detections,inputs[1].boolean,settings));}
+                {
+                    actions.activeSelectionKeys.push_back(nodeKey);
+                    bool lockTarget=inputs[1].boolean;
+                    // The starter wires Lock to the activation signal. A local
+                    // input value of 0 acts as a user veto; a missing value (old
+                    // graphs) keeps the previous wired behavior.
+                    if(settings.kind==K::TrackDetections)
+                    {
+                        const auto lockSetting=settings.inputValues.find(1);
+                        if(lockSetting!=settings.inputValues.end()&&lockSetting->second==0)lockTarget=false;
+                    }
+                    out=target(context.selectTarget(nodeKey,inputs[0].detections,lockTarget,settings));
+                }
                 break;
             case K::Center: out = point(context.center); break;
             case K::TargetDistance:

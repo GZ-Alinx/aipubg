@@ -160,8 +160,6 @@ void migrateLegacySettings(Workspace& workspace, const Config& config, bool seed
                     node.parameters.clear(); initializeParameters(node);
                 }
                 set("mode", node.value == 0 ? (config.tracker_enabled ? 2 : 1) : node.value);
-                if (seedDefaults && node.kind == NodeKind::TrackDetections && node.inputValues.find(1) == node.inputValues.end())
-                    node.inputValues[1] = 1.0; // keep the current target instead of switching every frame
                 set("class_player", config.class_player); set("class_head", config.class_head);
                 set("disable_headshot", config.disable_headshot);
                 set("body_y_offset", config.body_y_offset); set("head_y_offset", config.head_y_offset);

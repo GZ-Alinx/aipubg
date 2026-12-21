@@ -92,3 +92,15 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Setting rows now 46px with a lighter modern surface.
 - Sliders hold a draft value while dragging and commit to the node graph only on release (or wheel/click edit completion). This avoids copying/validating/undo-recording the graph every frame and makes dragging smoother.
 - Removed the outdated v0.18.5 recoil-explanation labels from Basic Settings after the rollback; baseline restored to the v0.18.4 behavior.
+
+
+## v0.18.10 audit fixes (still v0.18.4 aim/recoil behavior)
+- Fixed Lock current target checkbox: its Lock input is wired to AimHeld/AutoAimEnabled on the starter graph, so writing inputValues alone did nothing. Runtime now treats a local input value of 0 as a veto (old graphs missing the value keep the old wired behavior). Checking writes 1, unchecking writes 0.
+- Applying Restore baseline now sets the same lock veto; old graph compatibility preserved.
+- Apply & Save now checks config.ini save success, keeps cfgDirty on failure, and shows a red error instead of a false green Saved message.
+- F4 reload now flushes pending graph edits before reading disk, so recent slider edits are not discarded.
+- Stale slider drafts are dropped when the graph revision changes (F4, undo, etc).
+- Trigger button dropdowns show None for empty/unknown bindings instead of misleadingly showing A.
+- Aim part state now checks PreferClass.enabled and supports "Both classes (no preference)".
+- Quick Start text updated for the 4-tab UI, default recoil/box ON, and current instructions.
+- NodeEditor autosave no longer clears unrelated editor messages on success.

@@ -90,7 +90,7 @@ void draw_guide()
 {
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(ImVec4(0.39f, 0.82f, 1.0f, 1.0f), "%s", SunZh::Zh("Quick Start (read first)"));
-    ImGui::TextWrapped("%s", SunZh::Zh("Default behavior: hold Right Mouse Button to aim. Auto Shoot and Recoil are OFF by default."));
+    ImGui::TextWrapped("%s", SunZh::Zh("Defaults: hold Right Mouse Button to aim. Recoil and detection boxes are ON. Auto Shoot is OFF."));
     ImGui::PopTextWrapPos();
     ImGui::Separator();
 
@@ -140,19 +140,19 @@ void draw_guide()
     ImGui::TextDisabled("%s", SunZh::Zh("Aiming is paused while this menu has focus. Use this number only to check whether inference sees targets."));
     ImGui::Separator();
 
-    ImGui::TextUnformatted(SunZh::Zh("How to turn on the features"));
-    GuideNote("Aim: in game, hold Right Mouse Button. For no-button aiming, open Aim Graph, find Auto aim setting and tick Enabled.");
-    GuideNote("Recoil: open Recoil, find Recoil setting and tick Enabled. Hold Right Mouse Button (ADS) and Left Mouse Button (shoot) while firing.");
-    GuideNote("Auto Shoot: open Auto Shoot, find Auto shoot setting and tick Enabled.");
-    GuideNote("After changing a node, press F4 to reload settings and graphs.");
+    ImGui::TextUnformatted(SunZh::Zh("How to use this build"));
+    GuideNote("Aim: hold the Aim trigger button (default Right Mouse Button). For no-button aiming, tick Always-on aim at the top of Basic Settings.");
+    GuideNote("Recoil: tick Enable recoil compensation, then hold BOTH the Recoil trigger - zoom/ADS button and the Recoil trigger - fire button (defaults: Right + Left Mouse Button) while firing.");
+    GuideNote("Auto Shoot: tick Enable auto shoot. It still needs an active Aim target and the fire trigger.");
+    GuideNote("All controls are in Basic Settings. Slider changes apply when you release the mouse. Click Apply & Save configuration at the bottom to save immediately.");
     ImGui::Separator();
 
-    ImGui::TextUnformatted(SunZh::Zh("If it still has no effect"));
-    GuideNote("1. No detection boxes: make sure the model file above is found. Open Vision and double-click Object inference to inspect its status. The model must be yolo26s_pubg.onnx.");
-    GuideNote("2. Boxes appear but the crosshair does not move: keep the game in front, hold Right Mouse Button, check that aim pause is off (F3), and open Aim Graph -> Speed curve. If Minimum speed and Maximum speed are both 0.1, try 0.5, then press F4.");
-    GuideNote("3. Recoil does not work: enable Recoil setting, and hold both Right Mouse Button and Left Mouse Button while firing.");
-    GuideNote("4. Other errors: open Debug and check the red node errors, or send a screenshot of this page and the PowerShell window.");
-    GuideNote("To see boxes on screen, open the Vision tab and enable Render overlay. Game overlay is OFF by default.");
-    GuideNote("Keys: Home = menu, F2 = exit, F3 = pause aiming, F4 = reload.");
+    ImGui::TextUnformatted(SunZh::Zh("If it does not work"));
+    GuideNote("1. No detection boxes: make sure Model file above says found and Show detection boxes on screen is ticked. The model must be yolo26s_pubg.onnx.");
+    GuideNote("2. Boxes appear but the crosshair does not move: close this menu, keep the game in front, hold the Aim trigger button, check pause is off (F3), and check Aim speed is above 0 (baseline 0.02).");
+    GuideNote("3. Recoil does not work: Enable recoil compensation must be ON and both recoil trigger buttons must be held. Check Recoil strength is above 0 (baseline 1.0).");
+    GuideNote("4. Other problems: open the PowerShell window and send its error lines, or send a screenshot of this page.");
+    GuideNote("Trigger buttons: change Aim trigger button, Recoil trigger - zoom/ADS button and Recoil trigger - fire button at the bottom of Basic Settings. For multi-key bindings use the Hotkeys tab.");
+    GuideNote("Keys: Home = menu, F2 = exit, F3 = pause aiming, F4 = reload graphs from disk.");
     GuideNote("Read-only help: this tab does not change your settings.");
 }

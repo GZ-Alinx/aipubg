@@ -30,15 +30,17 @@ void OverlayConfig_TrySave(const char* filename)
     if (ImGui::IsAnyItemActive())
         return;
 
-    config.saveConfig(filename ? filename : "config.ini");
-    cfgDirty = false;
+    if (config.saveConfig(filename ? filename : "config.ini"))
+        cfgDirty = false;
 }
 
-void OverlayConfig_SaveNow(const char* filename)
+bool OverlayConfig_SaveNow(const char* filename)
 {
     if (!cfgDirty)
-        return;
+        return true;
 
-    config.saveConfig(filename ? filename : "config.ini");
+    if (!config.saveConfig(filename ? filename : "config.ini"))
+        return false;
     cfgDirty = false;
+    return true;
 }

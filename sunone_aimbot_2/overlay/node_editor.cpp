@@ -5079,7 +5079,9 @@ bool NodeEditor_SaveNow(std::string& error)
     editor.saveAttemptAt=std::chrono::steady_clock::now();
     if(service().save(GraphFile,error))
     {
-        editor.dirty=false;editor.error=false;editor.saveFailed=false;editor.message.clear();
+        editor.dirty=false;
+        if(editor.saveFailed){editor.error=false;editor.message.clear();}
+        editor.saveFailed=false;
         return true;
     }
     editor.error=true;editor.saveFailed=true;editor.message="Could not save graphs: "+error;
@@ -5214,6 +5216,11 @@ void NodeEditor_ProcessPendingActions()
         std::string error;
         if(command.reload)
         {
+            if(editor.dirty&&!editor.loadFailed)
+            {
+                std::string flushError;
+                if(!NodeEditor_SaveNow(flushError))continue;
+            }
             NodeEditor_EndInteraction(true);
             Workspace imported;std::ifstream file(GraphFile,std::ios::binary|std::ios::ate);std::string data;
             if(!file||file.tellg()<0||file.tellg()>static_cast<std::streamoff>(MaxWorkspaceBytes))error="Cannot read node_graphs.ini (maximum 4 MiB).";

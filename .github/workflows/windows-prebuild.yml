@@ -11,12 +11,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Download offline kit v0.18.9
+      - name: Download offline kit v0.18.10
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.9-ui-polish-offline-full.zip'
-          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.9/$asset"
+          $asset = 'pubg-assist-v0.18.10-audit-fixes-offline-full.zip'
+          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.10/$asset"
           $zip = Join-Path $env:RUNNER_TEMP $asset
           Invoke-WebRequest -Uri $url -OutFile $zip
           $kit = Join-Path $env:RUNNER_TEMP 'kit'
@@ -36,6 +36,14 @@ jobs:
           $src = Join-Path $env:RUNNER_TEMP 'kit\sunone_aimbot_2'
           Set-Location $src
           & .\tools\build_dml.ps1 -NonInteractive -DownloadOrUpdateNeeded:$false
+
+      - name: Run regression tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'kit\sunone_aimbot_2'
+          & ctest --test-dir (Join-Path $src 'build\dml') -C Release --output-on-failure --timeout 120
+          if ($LASTEXITCODE -ne 0) { throw "CTest failed with exit code $LASTEXITCODE" }
 
       - name: Stage runtime and package
         shell: pwsh
@@ -59,7 +67,7 @@ jobs:
           '@ | Set-Content -Path (Join-Path $rel 'Start_AI.bat') -Encoding ascii
 
           $readme = @'
-          PUBG 中文简化版 v0.18.9 预编译运行包
+          PUBG 中文简化版 v0.18.10 预编译运行包
 
           1. 解压整个文件夹到任意路径。
           2. 双击 Start_AI.bat（或 ai.exe）。
@@ -80,14 +88,14 @@ jobs:
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item (Join-Path $rel '*') $stage -Recurse -Force
           Get-ChildItem $stage | Select-Object Name, Length
-          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.9-prebuilt-win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.10-prebuilt-win64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -CompressionLevel Optimal
           Get-Item $out | Select-Object FullName, Length
 
       - name: Upload prebuilt package
         uses: actions/upload-artifact@v4
         with:
-          name: pubg-assist-v0.18.9-prebuilt-win64
-          path: ${{ runner.temp }}/pubg-assist-v0.18.9-prebuilt-win64.zip
+          name: pubg-assist-v0.18.10-prebuilt-win64
+          path: ${{ runner.temp }}/pubg-assist-v0.18.10-prebuilt-win64.zip
           if-no-files-found: error
           retention-days: 30

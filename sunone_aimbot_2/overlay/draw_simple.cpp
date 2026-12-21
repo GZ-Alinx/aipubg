@@ -66,6 +66,16 @@ void draw_simple_settings()
     static bool speedDirty=false,missedDirty=false,lookaheadDirty=false,recoilDirty=false,confidenceDirty=false;
     static float speedDraft=0.02f,lookaheadDraft=0.02f,recoilDraft=1.0f,confidenceDraft=0.90f;
     static int missedDraft=2;
+    static auto seenRevision = NodeGraph::service().revision();
+    if (NodeGraph::service().revision() != seenRevision)
+    {
+        // F4, undo/redo, or another editor can replace the workspace while a
+        // slider draft is still dirty. Drop stale drafts instead of later
+        // overwriting the freshly loaded values.
+        seenRevision = NodeGraph::service().revision();
+        speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false;
+        savedAt = -100.0;
+    }
 
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextWrapped("%s", SunZh::Zh("Changes are saved automatically. No node graphs needed."));
@@ -75,6 +85,7 @@ void draw_simple_settings()
 
     const auto report = [&](bool ok, const std::string& message)
     {
+        savedAt = -100.0;
         if (ok) error.clear();
         else error = message.empty() ? SunZh::Zh("No matching node found. Run Quick Start / F4 reload first.") : message;
     };
@@ -88,15 +99,19 @@ void draw_simple_settings()
     }
     ImGui::TextDisabled("%s", SunZh::Zh("Off = hold Right Mouse Button to aim"));
 
-    int aimPart = 2;
+    int aimPart = 3;
     if (SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_b_enabled", 1) == 0)
         aimPart = static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_a", config.class_player)) == config.class_head ? 1 : 0;
+    else if (SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "enabled", 0) != 0 &&
+             static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "class_id", config.class_head)) == config.class_head)
+        aimPart = 2;
     const char* aimParts[] = {
         SunZh::Zh("Body only (optional)"),
         SunZh::Zh("Head only"),
-        SunZh::Zh("Head preferred (v0.18.4 baseline)")
+        SunZh::Zh("Head preferred (v0.18.4 baseline)"),
+        SunZh::Zh("Both classes (no preference)")
     };
-    if (OverlayUI::ComboRow("Aim part", &aimPart, aimParts, 3))
+    if (OverlayUI::ComboRow("Aim part", &aimPart, aimParts, 4))
     {
         std::string message;
         bool ok = true;
@@ -114,13 +129,20 @@ void draw_simple_settings()
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 0.0, message);
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
         }
-        else
+        else if (aimPart == 2)
         {
             ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "class_id", config.class_head, message);
             if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 1.0, message);
+        }
+        else
+        {
+            ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
+            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
+            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
+            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
         }
         report(ok, message);
     }
@@ -139,7 +161,7 @@ void draw_simple_settings()
     }
     ImGui::TextDisabled("%s", SunZh::Zh("Keep 0.02-0.05 for stable aim. Higher values can overshoot and shake."));
 
-    bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, false);
+    bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
     if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
     {
         std::string message;
@@ -171,7 +193,7 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) lookaheadDirty = false;
     }
-    ImGui::TextDisabled("%s", SunZh::Zh("Keep 0.01 or lower. Large values make moving targets overshoot."));
+    ImGui::TextDisabled("%s", SunZh::Zh("Baseline is 0.02. Try 0.01-0.03; large values make moving targets overshoot."));
 
     bool smoothing = SimpleParameter(workspace, NodeGraph::NodeKind::MotionEstimate, "kalman_enabled", 1) != 0;
     if (OverlayUI::CheckboxRow("Kalman smoothing", &smoothing))
@@ -237,11 +259,15 @@ void draw_simple_settings()
         std::vector<const char*> keyNamesZh;
         keyNamesZh.reserve(key_names.size());
         for (const auto& keyName : key_names) keyNamesZh.push_back(SunZh::Zh(keyName.c_str()));
-        const auto bindingIndex = [](const std::vector<std::string>& bindings)
+        const int noneKey = static_cast<int>(std::find(key_names.begin(), key_names.end(), std::string("None")) - key_names.begin());
+        const auto bindingIndex = [noneKey](const std::vector<std::string>& bindings)
         {
-            if (bindings.empty()) return 0;
-            const auto found = std::find(key_names.begin(), key_names.end(), bindings.front());
-            return found == key_names.end() ? 0 : static_cast<int>(found - key_names.begin());
+            for (const auto& binding : bindings)
+            {
+                const auto found = std::find(key_names.begin(), key_names.end(), binding);
+                if (found != key_names.end() && *found != "None") return static_cast<int>(found - key_names.begin());
+            }
+            return noneKey < static_cast<int>(key_names.size()) ? noneKey : 0;
         };
         int aimKey = bindingIndex(config.button_targeting);
         if (OverlayUI::ComboRow("Aim trigger button", &aimKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
@@ -289,17 +315,20 @@ void draw_simple_settings()
     }
     ImGui::TextWrapped("%s", SunZh::Zh("Baseline = your working v0.18.4 values: aim speed 0.02, missed 2, lookahead 0.02, confidence 0.90, recoil ON + strength 1.0, Kalman ON, Lock ON, head preferred, always-on aim and auto shoot OFF."));
     ImGui::TextDisabled("%s", SunZh::Zh("Try small single changes: speed 0.015 / 0.025, missed 3 / 5, lookahead 0.01 / 0.03, confidence 0.85 / 0.92, recoil 0.8 / 1.2."));
-    ImGui::TextDisabled("%s", SunZh::Zh("Change one value at a time with the sliders above. Press F4 after restoring the baseline."));
+    ImGui::TextDisabled("%s", SunZh::Zh("Change one value at a time with the sliders above. Changes apply immediately."));
     ImGui::Spacing();
     if (ImGui::Button(SunZh::Zh("Apply & Save configuration"), ImVec2(-1.0f, 0.0f)))
     {
         std::string saveError;
         const bool graphsSaved = NodeEditor_SaveNow(saveError);
-        if (graphsSaved)
+        if (graphsSaved && OverlayConfig_SaveNow())
         {
-            OverlayConfig_SaveNow();
             savedAt = ImGui::GetTime();
             error.clear();
+        }
+        else if (graphsSaved)
+        {
+            error = SunZh::Zh("Could not save config.ini. Check that the file is not read-only and try Apply & Save again.");
         }
         else
         {
