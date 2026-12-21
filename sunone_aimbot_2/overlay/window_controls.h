@@ -67,10 +67,10 @@ struct Strip
                 (index == 2 && mode == OverlayWindowGeometry::Mode::Fullscreen);
             auto* draw = ImGui::GetWindowDrawList();
             const ImVec2 end(position.x + ButtonSize, position.y + ButtonSize);
-            draw->AddRectFilled(position, end, active ? IM_COL32(38, 108, 145, 215) :
-                IM_COL32(39 + static_cast<int>(23 * fade), 42 + static_cast<int>(25 * fade), 48 + static_cast<int>(28 * fade), 255), 6);
+            draw->AddRectFilled(position, end, active ? IM_COL32(100, 75, 34, 235) :
+                IM_COL32(38 + static_cast<int>(20 * fade), 35 + static_cast<int>(18 * fade), 30 + static_cast<int>(15 * fade), 255), 6);
             if (active) draw->AddRect(position, end, IM_COL32(242, 177, 62, 210), 6);
-            const ImU32 color = IM_COL32(222, 231, 241, 255);
+            const ImU32 color = IM_COL32(236, 229, 214, 255);
             const auto point = [&](float x, float y) { return ImVec2(center.x + x, center.y + y); };
             const auto line = [&](float x, float y, float u, float v) { draw->AddLine(point(x, y), point(u, v), color, 1.7f); };
             if (index == 0) line(-7, 5, 7, 5);

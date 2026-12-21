@@ -116,3 +116,11 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 ## v0.18.12 screenshot wrap fix
 - Launched the real v0.18.11 exe on a Windows runner with --node-editor-preview and captured the actual UI.
 - Screenshot exposed clipped long hint lines in Basic Settings (TextDisabled had no wrapping). Added SimpleHint() with PushTextWrapPos and converted all 14 hint lines plus the error text to wrapped layout.
+
+
+## v0.18.13 top title bar + horizontal navigation (reference screenshot)
+- Replaced the left vertical sidebar with a top control-panel header: amber dot + PUBG-ASSIST 控制面板 + version, green Loaded status, window controls on the right.
+- Added horizontal tabs (基本设置 / 输入设备 / 快捷键 / 快速上手) with amber active underline, matching the reference control panel.
+- Removed the old sidebar group captions, the repeated in-page title, and all 14 per-control hint paragraphs. Basic Settings is now label + control only.
+- Window controls recolored to warm charcoal.
+- Logic unchanged; CTest still runs in the Windows workflow.

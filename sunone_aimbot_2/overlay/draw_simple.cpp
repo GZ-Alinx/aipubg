@@ -58,12 +58,6 @@ void SimpleSection(const char* text)
     ImGui::PopStyleColor();
 }
 
-void SimpleHint(const char* text)
-{
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", SunZh::Zh(text));
-    ImGui::PopTextWrapPos();
-}
 }
 
 void draw_simple_settings()
@@ -86,17 +80,6 @@ void draw_simple_settings()
         savedAt = -100.0;
     }
 
-    ImGui::TextColored(ImVec4(0.95f, 0.69f, 0.26f, 1.0f), "%s", SunZh::Zh("PUBG parameter panel"));
-    ImGui::SameLine();
-    ImGui::TextDisabled("v0.18.12  %s", SunZh::Zh("Chinese simplified"));
-    ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.49f, 0.82f, 0.42f, 1.0f), "%s", SunZh::Zh("● Loaded"));
-    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.55f, 0.44f, 0.26f, 0.65f));
-    ImGui::Separator();
-    ImGui::PopStyleColor();
-    ImGui::PushTextWrapPos(0.0f);
-    SimpleHint("Changes are saved automatically. No node graphs needed.");
-    ImGui::PopTextWrapPos();
     if (!error.empty())
     {
         ImGui::PushTextWrapPos(0.0f);
@@ -118,7 +101,6 @@ void draw_simple_settings()
         std::string message;
         report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", alwaysAim ? 1.0 : 0.0, message), message);
     }
-    SimpleHint("Off = hold Right Mouse Button to aim");
 
     int aimPart = 3;
     if (SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_b_enabled", 1) == 0)
@@ -167,7 +149,6 @@ void draw_simple_settings()
         }
         report(ok, message);
     }
-    SimpleHint("If head/body detection switching bothers you, try Body only.");
 
     if (!speedDirty) speedDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::SpeedCurve, "max_speed", 0.02), 0.01, 0.5));
     bool speedFinished = false;
@@ -180,7 +161,6 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) speedDirty = false;
     }
-    SimpleHint("Keep 0.02-0.05 for stable aim. Higher values can overshoot and shake.");
 
     bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
     if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
@@ -188,7 +168,6 @@ void draw_simple_settings()
         std::string message;
         report(NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, lockTarget ? 1.0 : 0.0, message), message);
     }
-    SimpleHint("Prevents switching to another target while holding the aim button.");
 
     if (!missedDirty) missedDraft = static_cast<int>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TrackDetections, "max_missed_frames", 2), 1.0, 30.0));
     bool missedFinished = false;
@@ -201,7 +180,6 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) missedDirty = false;
     }
-    SimpleHint("How many detection frames a target may be missed before switching.");
 
     if (!lookaheadDirty) lookaheadDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::PredictionTime, "lookahead", 0.02), 0.0, 0.1));
     bool lookaheadFinished = false;
@@ -214,7 +192,6 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) lookaheadDirty = false;
     }
-    SimpleHint("Baseline is 0.02. Try 0.01-0.03; large values make moving targets overshoot.");
 
     bool smoothing = SimpleParameter(workspace, NodeGraph::NodeKind::MotionEstimate, "kalman_enabled", 1) != 0;
     if (OverlayUI::CheckboxRow("Kalman smoothing", &smoothing))
@@ -222,7 +199,6 @@ void draw_simple_settings()
         std::string message;
         report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", smoothing ? 1.0 : 0.0, message), message);
     }
-    SimpleHint("Reduces jitter from unstable detection boxes. Recommended ON.");
 
     SimpleSection("Recoil");
     bool recoilEnabled = SimpleParameter(workspace, NodeGraph::NodeKind::RecoilEnabled, "enabled", 0) != 0;
@@ -255,7 +231,6 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) confidenceDirty = false;
     }
-    SimpleHint("Lower = more detections (but more false positives).");
 
     bool showBoxes = SimpleParameter(workspace, NodeGraph::NodeKind::OverlayOutput, "enabled", 0) != 0;
     if (OverlayUI::CheckboxRow("Show detection boxes on screen", &showBoxes))
@@ -308,8 +283,6 @@ void draw_simple_settings()
             config.button_shoot = { key_names[shootKey] };
             OverlayConfig_MarkDirty();
         }
-        SimpleHint("Hold Aim button to aim. Recoil needs both Recoil trigger buttons held.");
-        SimpleHint("For full multi-key binding use Hotkeys tab.");
     }
 
     ImGui::Spacing();
@@ -338,9 +311,6 @@ void draw_simple_settings()
         if (ok) { speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false; }
     }
     ImGui::PopStyleColor(3);
-    ImGui::TextWrapped("%s", SunZh::Zh("Baseline = your working v0.18.4 values: aim speed 0.02, missed 2, lookahead 0.02, confidence 0.90, recoil ON + strength 1.0, Kalman ON, Lock ON, head preferred, always-on aim and auto shoot OFF."));
-    SimpleHint("Try small single changes: speed 0.015 / 0.025, missed 3 / 5, lookahead 0.01 / 0.03, confidence 0.85 / 0.92, recoil 0.8 / 1.2.");
-    SimpleHint("Change one value at a time with the sliders above. Changes apply immediately.");
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.27f, 0.55f, 0.25f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.34f, 0.66f, 0.31f, 1.0f));
@@ -366,5 +336,4 @@ void draw_simple_settings()
     ImGui::PopStyleColor(3);
     if (ImGui::GetTime() - savedAt < 4.0)
         ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", SunZh::Zh("Saved. This configuration will be loaded at next launch."));
-    SimpleHint("Changes are already applied live. Saving writes config.ini and node_graphs.ini beside ai.exe.");
 }

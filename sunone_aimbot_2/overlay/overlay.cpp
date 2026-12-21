@@ -398,6 +398,77 @@ static const OverlayTabItem kOverlayTabs[] = {
     { "Quick Start",    "Help",  "Essential setup and troubleshooting for aiming, Auto Shoot and Recoil.", draw_guide, SidebarIconKind::Debug },
 };
 
+// The compact top bar replaces the old vertical sidebar. It intentionally
+// mirrors the reference control panel: brand on the left, window controls on
+// the right, then a horizontal tab row with an amber underline.
+static void DrawTopNavigation()
+{
+    const float scale = g_runtimeUiScale;
+    const float titleHeight = 36.0f * scale;
+    const float tabsHeight = 34.0f * scale;
+    const ImVec2 window = ImGui::GetWindowPos();
+    const float width = ImGui::GetWindowSize().x;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImU32 accent = IM_COL32(242, 177, 62, 255);
+    const ImU32 text = IM_COL32(241, 237, 227, 255);
+    const ImU32 dim = IM_COL32(154, 151, 142, 255);
+    const ImU32 hoverBg = IM_COL32(46, 42, 34, 160);
+    const ImU32 selectedBg = IM_COL32(58, 48, 29, 245);
+
+    const float x = window.x + 16.0f * scale;
+    const float midY = window.y + titleHeight * 0.5f;
+    draw->AddCircleFilled(ImVec2(x + 3.0f * scale, midY), 4.0f * scale, accent, 20);
+    const char* brand = "PUBG-ASSIST";
+    ImVec2 brandSize = ImGui::CalcTextSize(brand);
+    draw->AddText(ImVec2(x + 14.0f * scale, window.y + (titleHeight - brandSize.y) * 0.5f), accent, brand);
+    float textX = x + 14.0f * scale + brandSize.x + 10.0f * scale;
+    const char* panel = SunZh::Zh("Control Panel");
+    ImVec2 panelSize = ImGui::CalcTextSize(panel);
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - panelSize.y) * 0.5f), text, panel);
+    textX += panelSize.x + 10.0f * scale;
+    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.13");
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.13");
+
+    // Small green "loaded" status at the right of the title line.
+    const char* loaded = SunZh::Zh("● Loaded");
+    ImVec2 loadedSize = ImGui::CalcTextSize(loaded);
+    const float loadedX = window.x + width - OverlayWindowControls::Width - loadedSize.x - 22.0f * scale;
+    if (loadedX > textX + versionSize.x + 12.0f * scale)
+        draw->AddText(ImVec2(loadedX, window.y + (titleHeight - loadedSize.y) * 0.5f), IM_COL32(122, 200, 91, 255), loaded);
+
+    draw->AddLine(ImVec2(window.x + 8.0f * scale, window.y + titleHeight), ImVec2(window.x + width - 8.0f * scale, window.y + titleHeight), IM_COL32(110, 88, 49, 150), 1.0f);
+
+    float tabX = window.x + 12.0f * scale;
+    const int tabCount = static_cast<int>(sizeof(kOverlayTabs) / sizeof(kOverlayTabs[0]));
+    for (int i = 0; i < tabCount; ++i)
+    {
+        const char* label = SunZh::Zh(kOverlayTabs[i].label);
+        const ImVec2 labelSize = ImGui::CalcTextSize(label);
+        const float tabWidth = labelSize.x + 28.0f * scale;
+        const ImVec2 tabMin(tabX, window.y + titleHeight);
+        const ImVec2 tabMax(tabX + tabWidth, tabMin.y + tabsHeight);
+        ImGui::SetCursorScreenPos(tabMin);
+        ImGui::PushID(780 + i);
+        const bool clicked = ImGui::InvisibleButton("##topnav", ImVec2(tabWidth, tabsHeight));
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const bool selected = g_activeOverlayTab == i;
+        if (selected) draw->AddRectFilled(tabMin, ImVec2(tabMax.x, tabMax.y - 2.0f * scale), selectedBg, 6.0f * scale);
+        else if (hovered) draw->AddRectFilled(tabMin, ImVec2(tabMax.x, tabMax.y - 2.0f * scale), hoverBg, 6.0f * scale);
+        if (selected)
+            draw->AddRectFilled(ImVec2(tabMin.x + 8.0f * scale, tabMax.y - 3.0f * scale), ImVec2(tabMax.x - 8.0f * scale, tabMax.y), accent, 1.5f * scale);
+        draw->AddText(ImVec2(tabMin.x + (tabWidth - labelSize.x) * 0.5f, tabMin.y + (tabsHeight - labelSize.y) * 0.5f), selected ? text : dim, label);
+        if (clicked)
+        {
+            if (g_activeOverlayTab != i) NodeEditor_EndInteraction();
+            g_activeOverlayTab = i;
+        }
+        tabX += tabWidth + 4.0f * scale;
+    }
+    draw->AddLine(ImVec2(window.x + 8.0f * scale, window.y + titleHeight + tabsHeight), ImVec2(window.x + width - 8.0f * scale, window.y + titleHeight + tabsHeight), IM_COL32(85, 71, 46, 170), 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(window.x + 6.0f * scale, window.y + titleHeight + tabsHeight + 4.0f * scale));
+}
+
 static void DrawMainPanelBackground(const ImVec2& pos, const ImVec2& size)
 {
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1594,10 +1665,6 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
     ImGui::NewFrame();
     editorInputCaptured.store(g_overlayVisible&&OverlayOwnsForegroundInput());
 
-    float sidebarLabelWidth = 0.0f;
-    for (const auto& tab : kOverlayTabs)
-        sidebarLabelWidth = std::max(sidebarLabelWidth, ImGui::CalcTextSize(tab.label).x);
-    const float expandedSidebarWidth = std::ceil(sidebarLabelWidth + ImGui::GetStyle().FramePadding.x + 31.0f + 12.0f * g_runtimeUiScale);
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
@@ -1731,45 +1798,9 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
         static std::string workflowError;
         bool openCreate=false,openRename=false;
 
-        const bool sidebarCollapsed = config.overlay_sidebar_collapsed;
-        if (g_sidebarAnimation.initialized && g_sidebarAnimation.targetCollapsed != sidebarCollapsed)
-            NodeEditor_EndInteraction(true);
-        const float sidebarExpansion = g_sidebarAnimation.update(sidebarCollapsed);
-        const float collapsedSidebarWidth = 44.0f * g_runtimeUiScale;
-        const float sidebarWidth = collapsedSidebarWidth + (expandedSidebarWidth - collapsedSidebarWidth) * sidebarExpansion;
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 4.0f * g_runtimeUiScale));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(0, 0, 0, 0));
-        ImGui::BeginChild("##options_nav", ImVec2(sidebarWidth, 0.0f),
-            ImGuiChildFlags_AlwaysUseWindowPadding,
-            ImGuiWindowFlags_None);
-        ImGui::PopStyleVar();
-
-        if (DrawSidebarHeader(sidebarCollapsed, sidebarExpansion))
-        {
-            config.overlay_sidebar_collapsed = !sidebarCollapsed;
-            OverlayConfig_MarkDirty();
-        }
-        for (int i=0;i<tabCount;++i)
-        {
-            if (i==0 || std::strcmp(kOverlayTabs[i-1].group,kOverlayTabs[i].group)!=0)
-                DrawSidebarGroup(kOverlayTabs[i].group,sidebarExpansion);
-            if (DrawSidebarTabButton(kOverlayTabs[i],g_activeOverlayTab==i,sidebarExpansion))
-            {
-                if (g_activeOverlayTab!=i) NodeEditor_EndInteraction();
-                g_activeOverlayTab=i;
-            }
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-
-        ImGui::SameLine(0.0f, 8.0f * g_runtimeUiScale);
-
         float contentExtraW = 0.0f;
         const bool graphTab = ActiveWorkflowId()!=0;
-        OverlayWindowControls::reserveHeader(graphTab);
+        DrawTopNavigation();
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, graphTab ? ImVec2(0.0f, 0.0f) : ImGui::GetStyle().WindowPadding);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
