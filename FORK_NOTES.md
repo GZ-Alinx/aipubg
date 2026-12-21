@@ -130,3 +130,11 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - User reported Home did not open the GUI. Default GUI toggle changed from Home to F12 in both new configs and load fallback.
 - Migration: if an existing config.ini still has the old default button_open_overlay = Home (single key), it is changed to F12 on load. Custom multi-key binds are untouched.
 - Help text/docs updated to F12 = open/close GUI. Other keys remain F2 exit, F3 pause, F4 reload.
+
+
+## v0.18.15 cloud-stream UI visibility fix
+- User reported the GUI looked transparent/invisible and hotkeys seemed ineffective on a cloud PC.
+- Cause: upstream defaults overlay_exclude_from_capture=true (WDA_EXCLUDEFROMCAPTURE) and overlay_opacity=225. A cloud PC is viewed via screen capture, so the overlay window is excluded from the streamed image.
+- New defaults: overlay_exclude_from_capture=false, overlay_opacity=255.
+- Migration: when loading an old config with the old default pair (opacity 225 + exclude true), set opacity 255 and exclude false. Other combinations are preserved.
+- Basic Settings -> Display now exposes UI opacity (252-255) and "Show UI in screen capture / cloud desktop" (inverse of overlay_exclude_from_capture), so this is adjustable in the simple UI.

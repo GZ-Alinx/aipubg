@@ -11,20 +11,20 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - name: Download v0.18.14 prebuilt
+      - name: Download v0.18.15 prebuilt
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.14-prebuilt-win64.zip'
+          $asset = 'pubg-assist-v0.18.15-prebuilt-win64.zip'
           $zip = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.14/$asset" -OutFile $zip
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.15/$asset" -OutFile $zip
           $dest = Join-Path $env:RUNNER_TEMP 'normal_preview'
           Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
       - name: Launch normal ai.exe and test F12
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $app = Join-Path $env:RUNNER_TEMP 'normal_preview\pubg-assist-v0.18.14-prebuilt'
+          $app = Join-Path $env:RUNNER_TEMP 'normal_preview\pubg-assist-v0.18.15-prebuilt'
           $out = Join-Path $env:RUNNER_TEMP 'normal-test'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $so = Join-Path $out 'stdout.log'; $se = Join-Path $out 'stderr.log'
@@ -38,7 +38,7 @@ jobs:
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
           }
           "@
-          $deadline=(Get-Date).AddSeconds(150); $h=[IntPtr]::Zero
+          $deadline=(Get-Date).AddSeconds(300); $h=[IntPtr]::Zero
           while((Get-Date)-lt $deadline) {
             Start-Sleep -Milliseconds 500
             if($p.HasExited){ break }
@@ -47,6 +47,7 @@ jobs:
           }
           Write-Host "normal process exited=$($p.HasExited) code=$(if($p.HasExited){$p.ExitCode}else{'running'}) hwnd=$h"
           $before = if($h -ne [IntPtr]::Zero){[N]::IsWindowVisible($h)}else{$false}
+          $after=$false
           Write-Host "NORMAL_VISIBLE_BEFORE_F12=$before"
           if($h -ne [IntPtr]::Zero) {
             [N]::keybd_event(0x7B,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300
@@ -59,16 +60,23 @@ jobs:
             $g=[System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $g.Dispose()
             $bmp.Save((Join-Path $out 'normal-after-f12-screen.png'),[System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            [N]::keybd_event(0x7B,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+            [N]::keybd_event(0x7B,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 700
+            $hiddenAgain=-not [N]::IsWindowVisible($h)
+            [N]::keybd_event(0x7B,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+            [N]::keybd_event(0x7B,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 700
+            $shownAgain=[N]::IsWindowVisible($h)
+            Write-Host "NORMAL_F12_ROUND2 hidden=$hiddenAgain shown=$shownAgain"
           }
           Get-Content (Join-Path $app 'config.ini') -ErrorAction SilentlyContinue | Select-String -Pattern 'overlay_exclude_from_capture|button_open_overlay|overlay_opacity' | ForEach-Object { Write-Host "CONFIG $_" }
           Write-Host '--- stdout tail ---'; if(Test-Path $so){Get-Content $so -Tail 30}
           Write-Host '--- stderr tail ---'; if(Test-Path $se){Get-Content $se -Tail 30}
           if(-not $p.HasExited){Stop-Process -Id $p.Id -Force}
-          if($h -eq [IntPtr]::Zero -or -not $before -or -not $after){throw 'normal F12 test failed'}
+          if($h -eq [IntPtr]::Zero -or $before -or -not $after -or -not $hiddenAgain -or -not $shownAgain){throw 'normal F12 test failed'}
       - name: Upload normal test data
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: normal-test-v0.18.14
+          name: normal-test-v0.18.15
           path: ${{ runner.temp }}/normal-test
           if-no-files-found: warn

@@ -20,6 +20,8 @@
 extern Config config;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
+void Overlay_SetOpacity(int opacity255);
+void Overlay_ApplyCaptureExclusion();
 
 namespace
 {
@@ -239,6 +241,22 @@ void draw_simple_settings()
         const bool modern = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", showBoxes ? 1.0 : 0.0, firstMessage);
         const bool legacy = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RenderOverlay), "enabled", showBoxes ? 1.0 : 0.0, legacyMessage);
         report(modern || legacy, modern ? legacyMessage : firstMessage);
+    }
+
+    SimpleSection("Display");
+    int uiOpacity = std::clamp(config.overlay_opacity, 252, 255);
+    if (OverlayUI::SliderIntRow("UI opacity", &uiOpacity, 252, 255))
+    {
+        config.overlay_opacity = uiOpacity;
+        Overlay_SetOpacity(uiOpacity);
+        OverlayConfig_MarkDirty();
+    }
+    bool visibleInCapture = !config.overlay_exclude_from_capture;
+    if (OverlayUI::CheckboxRow("Show UI in screen capture / cloud desktop", &visibleInCapture))
+    {
+        config.overlay_exclude_from_capture = !visibleInCapture;
+        Overlay_ApplyCaptureExclusion();
+        OverlayConfig_MarkDirty();
     }
 
     SimpleSection("Auto shoot");

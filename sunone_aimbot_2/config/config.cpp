@@ -198,11 +198,11 @@ bool Config::loadConfig(const std::string& filename)
         enable_arrows_settings = false;
 
         // Overlay
-        overlay_opacity = 225;
+        overlay_opacity = 255;
         overlay_ui_scale = 1.0f;
         overlay_sidebar_collapsed = false;
         local_mcp_enabled = true;
-        overlay_exclude_from_capture = true;
+        overlay_exclude_from_capture = false;
         overlay_x = 0;
         overlay_y = 0;
         overlay_width = 720;
@@ -525,11 +525,19 @@ bool Config::loadConfig(const std::string& filename)
     enable_arrows_settings = get_bool("enable_arrows_settings", false);
 
     // Overlay
-    overlay_opacity = get_long("overlay_opacity", 225);
+    overlay_opacity = get_long("overlay_opacity", 255);
     overlay_ui_scale = (float)get_double("overlay_ui_scale", 1.0);
     overlay_sidebar_collapsed = get_bool("overlay_sidebar_collapsed", false);
     local_mcp_enabled = get_bool("local_mcp_enabled", true);
-    overlay_exclude_from_capture = get_bool("overlay_exclude_from_capture", true);
+    overlay_exclude_from_capture = get_bool("overlay_exclude_from_capture", false);
+    // v0.18.15: the old upstream defaults (opacity 225, hide from capture on)
+    // made the UI invisible when viewing a cloud PC through a screen stream.
+    // Migrate that old pair once; later UI changes to either value are kept.
+    if (overlay_opacity == 225 && overlay_exclude_from_capture)
+    {
+        overlay_opacity = 255;
+        overlay_exclude_from_capture = false;
+    }
     overlay_x = get_long("overlay_x", 0);
     overlay_y = get_long("overlay_y", 0);
     overlay_width = get_long("overlay_width", 720);
