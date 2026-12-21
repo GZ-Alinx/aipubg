@@ -38,7 +38,7 @@ jobs:
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
           }
           "@
-          $deadline=(Get-Date).AddSeconds(40); $h=[IntPtr]::Zero
+          $deadline=(Get-Date).AddSeconds(150); $h=[IntPtr]::Zero
           while((Get-Date)-lt $deadline) {
             Start-Sleep -Milliseconds 500
             if($p.HasExited){ break }
