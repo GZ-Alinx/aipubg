@@ -269,26 +269,26 @@ static void ApplyTheme_Windows11Dark()
 
     ImVec4* c = style.Colors;
 
-    const ImVec4 surfaceBase = RGBA(17, 22, 31, 250);
-    const ImVec4 surfaceRaised = RGBA(25, 34, 46, 252);
-    const ImVec4 control = RGBA(27, 38, 52, 255);
-    const ImVec4 controlHover = RGBA(37, 54, 72, 255);
-    const ImVec4 controlActive = RGBA(47, 68, 91, 255);
-    const ImVec4 stroke = RGBA(91, 122, 151, 120);
-    const ImVec4 strokeHi = RGBA(113, 176, 220, 210);
-    const ImVec4 accent = RGBA(108, 219, 255, 250);
-    const ImVec4 accentActive = RGBA(47, 152, 226, 255);
-    const ImVec4 accentSoft = RGBA(52, 137, 200, 110);
+    const ImVec4 surfaceBase = RGBA(25, 25, 23, 250);
+    const ImVec4 surfaceRaised = RGBA(33, 32, 29, 252);
+    const ImVec4 control = RGBA(42, 42, 39, 255);
+    const ImVec4 controlHover = RGBA(55, 52, 46, 255);
+    const ImVec4 controlActive = RGBA(68, 62, 52, 255);
+    const ImVec4 stroke = RGBA(90, 83, 69, 145);
+    const ImVec4 strokeHi = RGBA(160, 137, 93, 210);
+    const ImVec4 accent = RGBA(242, 177, 62, 255);
+    const ImVec4 accentActive = RGBA(202, 139, 40, 255);
+    const ImVec4 accentSoft = RGBA(189, 134, 48, 110);
 
-    const ImVec4 text = RGBA(237, 245, 253, 255);
-    const ImVec4 textDim = RGBA(158, 177, 197, 255);
+    const ImVec4 text = RGBA(232, 229, 221, 255);
+    const ImVec4 textDim = RGBA(154, 151, 142, 255);
 
     c[ImGuiCol_Text] = text;
     c[ImGuiCol_TextDisabled] = textDim;
 
     c[ImGuiCol_WindowBg] = RGBA(0, 0, 0, 0);
     c[ImGuiCol_ChildBg] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_PopupBg] = RGBA(24, 32, 44, 255);
+    c[ImGuiCol_PopupBg] = RGBA(32, 31, 28, 255);
 
     c[ImGuiCol_Border] = stroke;
     c[ImGuiCol_BorderShadow] = RGBA(0, 0, 0, 0);
@@ -310,27 +310,27 @@ static void ApplyTheme_Windows11Dark()
     c[ImGuiCol_CheckMark] = RGBA(255, 255, 255, 255);
     c[ImGuiCol_CheckboxSelectedBg] = accentActive;
     c[ImGuiCol_SliderGrab] = accent;
-    c[ImGuiCol_SliderGrabActive] = RGBA(122, 214, 255, 255);
+    c[ImGuiCol_SliderGrabActive] = RGBA(255, 211, 126, 255);
 
     c[ImGuiCol_Button] = control;
     c[ImGuiCol_ButtonHovered] = controlHover;
     c[ImGuiCol_ButtonActive] = controlActive;
 
-    c[ImGuiCol_Header] = RGBA(27, 42, 57, 235);
-    c[ImGuiCol_HeaderHovered] = RGBA(35, 58, 80, 242);
+    c[ImGuiCol_Header] = RGBA(44, 39, 30, 235);
+    c[ImGuiCol_HeaderHovered] = RGBA(59, 50, 33, 242);
     c[ImGuiCol_HeaderActive] = accentSoft;
 
     c[ImGuiCol_Separator] = stroke;
     c[ImGuiCol_SeparatorHovered] = strokeHi;
     c[ImGuiCol_SeparatorActive] = accent;
 
-    c[ImGuiCol_Tab] = RGBA(25, 36, 51, 245);
-    c[ImGuiCol_TabHovered] = RGBA(38, 57, 78, 255);
-    c[ImGuiCol_TabSelected] = RGBA(38, 64, 88, 255);
+    c[ImGuiCol_Tab] = RGBA(32, 31, 28, 245);
+    c[ImGuiCol_TabHovered] = RGBA(55, 49, 36, 255);
+    c[ImGuiCol_TabSelected] = RGBA(65, 52, 29, 255);
     c[ImGuiCol_TabSelectedOverline] = accent;
-    c[ImGuiCol_TabDimmed] = RGBA(22, 31, 43, 235);
-    c[ImGuiCol_TabDimmedSelected] = RGBA(32, 48, 65, 245);
-    c[ImGuiCol_TabDimmedSelectedOverline] = RGBA(96, 205, 255, 170);
+    c[ImGuiCol_TabDimmed] = RGBA(28, 28, 25, 235);
+    c[ImGuiCol_TabDimmedSelected] = RGBA(50, 42, 28, 245);
+    c[ImGuiCol_TabDimmedSelectedOverline] = RGBA(242, 177, 62, 170);
 
     c[ImGuiCol_ResizeGrip] = RGBA(0, 0, 0, 0);
     c[ImGuiCol_ResizeGripHovered] = RGBA(0, 0, 0, 0);
@@ -338,13 +338,13 @@ static void ApplyTheme_Windows11Dark()
 
     c[ImGuiCol_InputTextCursor] = accent;
     c[ImGuiCol_PlotLines] = accent;
-    c[ImGuiCol_PlotLinesHovered] = RGBA(122, 214, 255, 255);
+    c[ImGuiCol_PlotLinesHovered] = RGBA(255, 211, 126, 255);
     c[ImGuiCol_PlotHistogram] = RGBA(252, 225, 115, 255);
     c[ImGuiCol_PlotHistogramHovered] = RGBA(255, 235, 150, 255);
 
     c[ImGuiCol_TableHeaderBg] = surfaceRaised;
     c[ImGuiCol_TableBorderStrong] = stroke;
-    c[ImGuiCol_TableBorderLight] = RGBA(72, 98, 123, 120);
+    c[ImGuiCol_TableBorderLight] = RGBA(104, 93, 70, 120);
     c[ImGuiCol_TableRowBg] = RGBA(0, 0, 0, 0);
     c[ImGuiCol_TableRowBgAlt] = RGBA(255, 255, 255, 10);
 
@@ -353,10 +353,10 @@ static void ApplyTheme_Windows11Dark()
     c[ImGuiCol_NavWindowingDimBg] = RGBA(0, 0, 0, 120);
 
     c[ImGuiCol_TextLink] = accent;
-    c[ImGuiCol_TextSelectedBg] = RGBA(0, 120, 212, 120);
+    c[ImGuiCol_TextSelectedBg] = RGBA(176, 125, 43, 120);
     c[ImGuiCol_TreeLines] = RGBA(100, 100, 100, 115);
     c[ImGuiCol_DragDropTarget] = accent;
-    c[ImGuiCol_DragDropTargetBg] = RGBA(0, 120, 212, 70);
+    c[ImGuiCol_DragDropTargetBg] = RGBA(176, 125, 43, 70);
     c[ImGuiCol_UnsavedMarker] = RGBA(252, 225, 115, 255);
     c[ImGuiCol_ModalWindowDimBg] = RGBA(0, 0, 0, 140);
 }
@@ -402,21 +402,21 @@ static void DrawMainPanelBackground(const ImVec2& pos, const ImVec2& size)
 {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 max(pos.x + size.x, pos.y + size.y);
-    draw->AddRectFilled(pos, max, IM_COL32(15, 21, 30, 252), 14.0f);
+    draw->AddRectFilled(pos, max, IM_COL32(29, 28, 25, 252), 14.0f);
     draw->AddRectFilledMultiColor(
         ImVec2(pos.x + 1.0f, pos.y + 1.0f),
         ImVec2(max.x - 1.0f, max.y - 1.0f),
-        IM_COL32(45, 86, 119, 92),
-        IM_COL32(25, 43, 62, 55),
-        IM_COL32(11, 17, 24, 95),
-        IM_COL32(25, 52, 74, 65));
-    draw->AddRect(pos, max, IM_COL32(110, 171, 218, 100), 14.0f, 0, 1.0f);
-    draw->AddLine(ImVec2(pos.x + 22.0f, pos.y + 1.0f), ImVec2(std::min(max.x - 22.0f, pos.x + 180.0f), pos.y + 1.0f), IM_COL32(116, 222, 255, 190), 1.4f);
+        IM_COL32(93, 73, 39, 58),
+        IM_COL32(47, 40, 28, 30),
+        IM_COL32(19, 19, 17, 80),
+        IM_COL32(45, 38, 25, 45));
+    draw->AddRect(pos, max, IM_COL32(145, 116, 67, 110), 14.0f, 0, 1.0f);
+    draw->AddLine(ImVec2(pos.x + 22.0f, pos.y + 1.0f), ImVec2(std::min(max.x - 22.0f, pos.x + 190.0f), pos.y + 1.0f), IM_COL32(249, 192, 87, 190), 1.4f);
 }
 
 static void DrawSidebarIcon(ImDrawList* draw, SidebarIconKind icon, const char* group, const ImVec2& pos, bool selected)
 {
-    const ImU32 color = selected ? IM_COL32(96, 205, 255, 255) :
+    const ImU32 color = selected ? IM_COL32(250, 195, 86, 255) :
         (std::strcmp(group, "Vision") == 0 ? IM_COL32(84, 182, 255, 230) :
          std::strcmp(group, "Aim") == 0 ? IM_COL32(255, 189, 92, 230) :
          std::strcmp(group, "Control") == 0 ? IM_COL32(71, 214, 190, 230) :
@@ -618,7 +618,7 @@ static bool DrawSidebarHeader(bool collapsed, float expansion)
         draw->AddRectFilled(ImVec2(pos.x + offset, pos.y), ImVec2(pos.x + offset + size, pos.y + size), IM_COL32(54, 55, 60, 230), 5.0f);
     const ImVec2 center(pos.x + offset + size * 0.5f, pos.y + size * 0.5f);
     const float scale = g_runtimeUiScale;
-    const ImU32 color = hovered ? IM_COL32(96, 205, 255, 255) : IM_COL32(177, 187, 199, 255);
+    const ImU32 color = hovered ? IM_COL32(250, 195, 86, 255) : IM_COL32(177, 187, 199, 255);
     const float angle = expansion * 3.14159265f;
     const float cosine = std::cos(angle), sine = std::sin(angle);
     const auto arrowPoint = [&](float x, float y) {
@@ -675,9 +675,9 @@ static bool DrawSidebarTabButton(const OverlayTabItem& tab, bool selected, float
 
     ImU32 rowBg = IM_COL32(0, 0, 0, 0);
     if (selected)
-        rowBg = IM_COL32(33, 61, 84, 235);
+        rowBg = IM_COL32(76, 58, 28, 235);
     else if (hovered)
-        rowBg = IM_COL32(27, 43, 58, 220);
+        rowBg = IM_COL32(49, 42, 29, 220);
 
     if (selected || hovered)
         draw->AddRectFilled(pos, max, rowBg, 5.0f);
@@ -685,7 +685,7 @@ static bool DrawSidebarTabButton(const OverlayTabItem& tab, bool selected, float
     {
         const float markerY0 = pos.y + 7.0f;
         const float markerY1 = max.y - 7.0f;
-        draw->AddRectFilled(ImVec2(pos.x + 3.0f, markerY0), ImVec2(pos.x + 6.0f, markerY1), IM_COL32(112, 222, 255, 255), 3.0f);
+        draw->AddRectFilled(ImVec2(pos.x + 3.0f, markerY0), ImVec2(pos.x + 6.0f, markerY1), IM_COL32(248, 194, 86, 255), 3.0f);
         draw->AddRect(pos, max, IM_COL32(255, 255, 255, 18), 5.0f, 0, 1.0f);
     }
 

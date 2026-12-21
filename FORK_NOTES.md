@@ -103,3 +103,11 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Aim part state now checks PreferClass.enabled and supports "Both classes (no preference)".
 - Quick Start text updated for the 4-tab UI, default recoil/box ON, and current instructions.
 - NodeEditor autosave no longer clears unrelated editor messages on success.
+
+
+## v0.18.11 amber UI redesign (visual only)
+- Recolored overlay from cool blue/cyan to warm charcoal + amber, matching the reference control-panel screenshot.
+- Added a compact top header (PUBG 参数面板) with green Loaded indicator and accent divider.
+- Section headers are amber; sidebar selected marker/hover, focus line, window hover accent all use the amber accent.
+- Restore baseline button is amber-brown; Apply & Save is green primary button.
+- No change to aim/recoil math or v0.18.10 logic; CTest still added to the Windows workflow.

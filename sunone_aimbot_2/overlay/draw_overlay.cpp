@@ -89,7 +89,7 @@ void GuideStatus(const char* label, const char* value, bool okay)
 void draw_guide()
 {
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(ImVec4(0.39f, 0.82f, 1.0f, 1.0f), "%s", SunZh::Zh("Quick Start (read first)"));
+    ImGui::TextColored(ImVec4(0.95f, 0.69f, 0.26f, 1.0f), "%s", SunZh::Zh("Quick Start (read first)"));
     ImGui::TextWrapped("%s", SunZh::Zh("Defaults: hold Right Mouse Button to aim. Recoil and detection boxes are ON. Auto Shoot is OFF."));
     ImGui::PopTextWrapPos();
     ImGui::Separator();

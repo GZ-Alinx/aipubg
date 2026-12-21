@@ -53,7 +53,9 @@ bool SimpleInputBool(const NodeGraph::Workspace& workspace, NodeGraph::NodeKind 
 void SimpleSection(const char* text)
 {
     ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.69f, 0.26f, 1.0f));
     ImGui::SeparatorText(SunZh::Zh(text));
+    ImGui::PopStyleColor();
 }
 }
 
@@ -77,8 +79,16 @@ void draw_simple_settings()
         savedAt = -100.0;
     }
 
+    ImGui::TextColored(ImVec4(0.95f, 0.69f, 0.26f, 1.0f), "%s", SunZh::Zh("PUBG parameter panel"));
+    ImGui::SameLine();
+    ImGui::TextDisabled("v0.18.11  %s", SunZh::Zh("Chinese simplified"));
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(0.49f, 0.82f, 0.42f, 1.0f), "%s", SunZh::Zh("● Loaded"));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.55f, 0.44f, 0.26f, 0.65f));
+    ImGui::Separator();
+    ImGui::PopStyleColor();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextWrapped("%s", SunZh::Zh("Changes are saved automatically. No node graphs needed."));
+    ImGui::TextDisabled("%s", SunZh::Zh("Changes are saved automatically. No node graphs needed."));
     ImGui::PopTextWrapPos();
     if (!error.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.42f, 1.0f), "%s%s", SunZh::Zh("Value update failed: "), error.c_str());
@@ -292,6 +302,9 @@ void draw_simple_settings()
     }
 
     ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.32f, 0.26f, 0.15f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.34f, 0.19f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.53f, 0.42f, 0.23f, 1.0f));
     if (ImGui::Button(SunZh::Zh("Restore the working v0.18.4 PUBG baseline"), ImVec2(-1.0f, 0.0f)))
     {
         std::string message;
@@ -313,10 +326,14 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) { speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false; }
     }
+    ImGui::PopStyleColor(3);
     ImGui::TextWrapped("%s", SunZh::Zh("Baseline = your working v0.18.4 values: aim speed 0.02, missed 2, lookahead 0.02, confidence 0.90, recoil ON + strength 1.0, Kalman ON, Lock ON, head preferred, always-on aim and auto shoot OFF."));
     ImGui::TextDisabled("%s", SunZh::Zh("Try small single changes: speed 0.015 / 0.025, missed 3 / 5, lookahead 0.01 / 0.03, confidence 0.85 / 0.92, recoil 0.8 / 1.2."));
     ImGui::TextDisabled("%s", SunZh::Zh("Change one value at a time with the sliders above. Changes apply immediately."));
     ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.27f, 0.55f, 0.25f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.34f, 0.66f, 0.31f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.43f, 0.19f, 1.0f));
     if (ImGui::Button(SunZh::Zh("Apply & Save configuration"), ImVec2(-1.0f, 0.0f)))
     {
         std::string saveError;
@@ -335,6 +352,7 @@ void draw_simple_settings()
             error = saveError;
         }
     }
+    ImGui::PopStyleColor(3);
     if (ImGui::GetTime() - savedAt < 4.0)
         ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", SunZh::Zh("Saved. This configuration will be loaded at next launch."));
     ImGui::TextDisabled("%s", SunZh::Zh("Changes are already applied live. Saving writes config.ini and node_graphs.ini beside ai.exe."));

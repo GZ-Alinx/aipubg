@@ -68,14 +68,14 @@ inline SettingRow BeginSettingRow(const char* label, float height = 46.0f, float
     const float hoverAnim = AnimateFloat("##row_hover_anim", hovered ? 1.0f : 0.0f, 16.0f, 0.0f);
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(rowMin, rowMax, LerpColor(IM_COL32(23, 32, 44, 236), IM_COL32(31, 49, 68, 242), hoverAnim), 8.0f);
-    draw->AddRect(rowMin, rowMax, IM_COL32(92, 147, 187, static_cast<int>(24.0f + 42.0f * hoverAnim)), 8.0f, 0, 1.0f);
+    draw->AddRectFilled(rowMin, rowMax, LerpColor(IM_COL32(39, 37, 32, 236), IM_COL32(54, 48, 35, 245), hoverAnim), 8.0f);
+    draw->AddRect(rowMin, rowMax, IM_COL32(186, 145, 78, static_cast<int>(22.0f + 54.0f * hoverAnim)), 8.0f, 0, 1.0f);
     if (hoverAnim > 0.01f)
-        draw->AddRectFilled(ImVec2(rowMin.x, rowMin.y + 8.0f), ImVec2(rowMin.x + 3.0f, rowMax.y - 8.0f), IM_COL32(108, 219, 255, static_cast<int>(190.0f * hoverAnim)), 2.0f);
+        draw->AddRectFilled(ImVec2(rowMin.x, rowMin.y + 8.0f), ImVec2(rowMin.x + 3.0f, rowMax.y - 8.0f), IM_COL32(248, 190, 80, static_cast<int>(205.0f * hoverAnim)), 2.0f);
 
     const ImVec2 labelSize = ImGui::CalcTextSize(displayLabel);
     const float labelY = rowMin.y + (height - labelSize.y) * 0.5f;
-    draw->AddText(ImVec2(rowMin.x + 15.0f, labelY), IM_COL32(234, 243, 251, 250), displayLabel);
+    draw->AddText(ImVec2(rowMin.x + 15.0f, labelY), IM_COL32(232, 228, 219, 250), displayLabel);
 
     const float maxControlW = std::min(320.0f, std::max(180.0f, avail - 205.0f));
     const float minControlW = std::min(210.0f, maxControlW);
