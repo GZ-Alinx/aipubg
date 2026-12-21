@@ -9,14 +9,14 @@
 
 打开 **[Releases](https://github.com/GZ-Alinx/sunone2-pubg-cn/releases/latest)**，下载：
 
-**`pubg-assist-v0.18.15-prebuilt-win64.zip`（约 59MB）**
+**`pubg-assist-v0.18.16-prebuilt-win64.zip`（约 59MB）**
 
-1. 解压到任意路径，例如 `M:\pubg-v0.18.15-prebuilt`。
+1. 解压到任意路径，例如 `M:\pubg-v0.18.16-prebuilt`。
 2. 双击 `Start_AI.bat`（或 `ai.exe`）。
 3. 按 `Home` 打开菜单。
 
 已带 `ai.exe`、模型、OpenCV、DirectML/ONNX Runtime 和 VC 运行库。**不需要 Visual Studio / CMake / Ninja，也不用联网下载依赖。**
-SHA-256：`fda6d4fe9f374b5fccc75d1e807519d0d669e85ea23d27155727bc2ecd375915`
+SHA-256：`ce39bdd6e7d2e722a66bf719844aedd989993fcf318e50bb36c854b10290d361`
 
 如果预编译包提示缺 DLL：
 
@@ -27,7 +27,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 ## 从源码自己构建（可选）
 
-下载 `pubg-assist-v0.18.15-cloud-ui-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
+下载 `pubg-assist-v0.18.16-target-ammo-deadzone-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
 
 1. 安装 Visual Studio Build Tools 的 C++ 工作负载和 CMake/Ninja：
    ```powershell
@@ -66,7 +66,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 第一次编译需要几分钟。成功后脚本会把模型复制到 `build\dml\Release\models` 并启动 `ai.exe`。按 `Home` 打开中文菜单。
 
-## 当前版本（v0.18.15）
+## 当前版本（v0.18.16）
 
 - 左侧只保留 4 个页面：基本设置、输入设备、快捷键、使用提示（必读）
 - 基本设置直接修改自瞄、压枪、识别、自动开火参数，不再显示节点流程图
@@ -84,6 +84,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 - v0.18.13 按参考图重做顶部标题栏和横向标签导航，去掉左侧栏和基本设置冗余说明文字
 - v0.18.14 默认打开/关闭 GUI 的按键从 Home 改为 F12；旧配置的 Home 自动迁移为 F12；已用 Windows 自动测试验证 F12 隐藏并恢复窗口
 - v0.18.15 修复云电脑里界面透明/看不见：旧默认 overlay_exclude_from_capture=true 会把窗口从云桌面捕获中排除；新默认不排除、不透明度255，并在「基本设置 → 界面显示」提供开关
+- v0.18.16 压枪需要识别到有效目标才生效，丢失最多保留3秒后取消；基本设置新增「瞄准死区（像素）」1~50可调（默认2）；新增「空弹保护」：读取屏幕下方中央弹药 HUD 的红色0，空弹时暂停自瞄、自动开火和压枪，正常白色弹药数字出现后立即恢复
 - Windows CI 的 CTest 7/7 通过
 
 完整修复历史和许可说明见 `FORK_NOTES.md`、`README_CN.txt`、`LICENSE`、`THIRD_PARTY_NOTICES.md`。
