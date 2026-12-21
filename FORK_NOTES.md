@@ -1,0 +1,94 @@
+# PUBG fork notes (based on SunOner/sunone_aimbot_2, MIT)
+
+Base commit: 03059d5ed2bc2b30f0140b48c01b8992b3e46ffd (2026-11-06).
+License: MIT, see LICENSE. This copy is reproducible by cloning:
+https://github.com/SunOner/sunone_aimbot_2
+
+Changes only:
+- added `models/yolo26s_pubg.onnx` from NotAlley233/PUBG-AiAim (model metadata AGPL-3.0)
+- default `ai_model` = yolo26s_pubg.onnx
+- default class_layout for that model: class_player=1 (body), class_head=0 (head)
+- default confidence_threshold=0.35
+
+Build (DML, no CUDA/TensorRT SDK changes needed):
+1. Install this repo on Windows with VS Build Tools C++ workload, CMake, Windows SDK.
+2. Run `powershell -ExecutionPolicy Bypass -File .\build_dml.ps1` or `.\build_dml.bat` following its prompts.
+3. The build wrapper downloads OpenCV/DirectML dependencies if missing.
+4. After build, copy `models\yolo26s_pubg.onnx` to `build\dml\Release\models\` if the wrapper did not copy it.
+5. Run `build\dml\Release\ai.exe` from that folder. Home opens overlay, F2 exits.
+
+This fork has NOT yet been compiled or run by the assistant. It is an upstream-code test candidate, not a production build.
+
+
+## v0.17.3-v0.17.5 build fixes (Windows OK reported by user)
+- Vendored `sunone_aimbot_2/modules/SimpleIni.h` and `modules/serial`.
+- Fixed `std::numeric_limits<size_t>::max()` macro collision without changing node/API names.
+- User confirmed v0.17.5 compiled successfully with DirectML.
+
+## v0.18.0 simplified-Chinese overlay
+- Added `sunone_aimbot_2/overlay/zh_cn.h` containing display-only UTF-8 translations.
+- Main sidebar tabs, settings rows, node titles, pin labels, categories and key menu items are shown in Chinese.
+- Instance names / config keys / workflow names saved on disk are unchanged (translation happens only at render time).
+- Overlay now prefers Microsoft YaHei (`msyh.ttc`) so Chinese glyphs are in the ImGui font atlas; falls back to English fonts when unavailable.
+
+
+## v0.18.1 in-app quick start / diagnostics
+- Added a new `Quick Start (read first)` sidebar tab (Chinese: `使用提示（必读）`) under Help.
+- Shows live readiness: model file found/missing, active mouse input method, whether the always-on aim / recoil node switches are enabled, and the latest detection count from telemetry.
+- Explains how to enable Aim, Auto Shoot and Recoil, plus ordered no-effect troubleshooting and the default hotkeys.
+- Read-only guidance; it does not change any config or graph setting.
+
+
+## v0.18.2 offline bundle
+- Bundled the exact OpenCV 4.13.0 DML runtime (include + Release world lib/DLL + FFmpeg DLL) and the four restored NuGet packages plus nuget.exe.
+- Added `BUILD_AND_RUN.bat` and `README_中文.txt` at repo root.
+- Extract the whole folder to a fresh location, double-click BUILD_AND_RUN.bat, wait for the first compile, then Home opens the Chinese menu with the guide tab.
+
+
+## v0.18.3 simplified UI
+- Replaced the node-graph tabs, Add workflow, System/Export/Stats/Debug and Overlay tabs in the sidebar with only:
+  Simple Settings, Input Device, Hotkeys, Quick Start.
+- Simple Settings exposes direct controls that edit the real nodes via a validated/undoable/autosaved API:
+  always-on aim, aim speed, target lock, max missed frames, prediction lookahead, Kalman smoothing,
+  recoil enable/strength, confidence threshold, detection-box overlay, auto shoot.
+- Added an "Apply recommended aim settings" button: speed 0.1, Lock ON, missed 10, lookahead 0.01, Kalman ON; it leaves always-on aim and auto shoot OFF.
+- The existing node graph file stays intact underneath; graph tabs are simply no longer shown.
+
+
+## v0.18.5 PUBG stability pass (PARTLY WITHDRAWN in v0.18.7)
+- Fixed detection-box checkbox: current Vision graphs use OverlayOutput (kind 153), not legacy RenderOverlay. Toggle now sets OverlayOutput.enabled.
+- Added Aim part combo: Body only (recommended for stable PUBG aim) / Head only / Head preferred. Body only filters out head class, so flickering head/body detections can no longer make the crosshair bounce vertically.
+- Calibrated recommended profile to the settings that worked in the field: aim speed 0.02, locked target ON, max missed frames 10, lookahead 0.01, Kalman smoothing ON, body only. Leaves confidence, recoil, always-on aim and auto shoot untouched.
+- Fixed recoil strength cadence: it was added on every ~1ms control loop (1.0 == up to ~1000 counts/s, causing huge down-pull and bounce against aim). Now applied only once per fresh detection and scaled to a 60 Hz frame; also requires an active aim target. Strength 1.0 now means ~1 count per 60 Hz frame.
+- Shrunk default UI to 720x680, auto-shrinks old oversized saved widths/heights (>900/>760), compact rows 46px.
+- Ammo/weapon recognition is NOT added: the external vision build cannot read magazine contents or weapon state. Releasing either mouse button stops recoil; recoil also requires an active aim target now.
+
+
+## v0.18.6 trigger bindings
+- Added three single-key combos directly on Basic Settings: Aim trigger button, Recoil trigger (zoom/ADS) button, Recoil trigger (fire) button. They edit config.button_targeting / button_zoom / button_shoot immediately and mark config dirty.
+- Display labels for mouse keys are Chinese (mouse right, mouse side 1, ...).
+- The existing Hotkeys tab remains for multi-key bindings.
+
+
+## v0.18.7 rollback to the user-verified v0.18.4 behavior (PUBG)
+User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffective. Therefore:
+- REVERTED the v0.18.5 recoil formula/gating completely to v0.18.4/upstream behavior. Do not additionally require actions.aim or scale by 60/fps.
+- WITHDRAWN the v0.18.5 "body only" recommendation. New-install default is the v0.18.4 behavior: head preferred, both classes enabled.
+- Fresh-install defaults now equal the user's verified baseline: aim speed 0.02 (min+max), max missed frames 2, lookahead 0.02, confidence 0.90, recoil ON + strength 1.0, Kalman smoothing ON, target lock ON. Always-on aim and auto shoot remain OFF; game overlay boxes ON by default.
+- The "Restore working v0.18.4 PUBG baseline" button restores exactly that profile.
+- Retained from v0.18.5: OverlayOutput.enabled box toggle, 720x680 default window + auto-shrink old oversized size, 46px rows.
+- Retained from v0.18.6: aim / recoil zoom / recoil fire trigger combos in Basic Settings.
+- Ammo/weapon detection remains impossible from screen only: not faked.
+
+
+## v0.18.8 Apply & Save configuration button
+- Added `NodeEditor_SaveNow(error)` synchronous validated graph save.
+- At the bottom of Basic Settings, "Apply & Save configuration" now writes both node_graphs.ini (via NodeEditor_SaveNow) and config.ini (via OverlayConfig_SaveNow). Shows a 4s "Saved. This configuration will be loaded at next launch." message.
+- Slider changes still apply live immediately. On next startup NodeEditor_Load reads node_graphs.ini and Config::loadConfig reads config.ini from the directory beside ai.exe.
+
+
+## v0.18.9 GUI polish and smoother slider commits
+- New midnight-blue/cyan overlay palette, softer rounded panels, hover accent bar and subtle top highlight.
+- Setting rows now 46px with a lighter modern surface.
+- Sliders hold a draft value while dragging and commit to the node graph only on release (or wheel/click edit completion). This avoids copying/validating/undo-recording the graph every frame and makes dragging smoother.
+- Removed the outdated v0.18.5 recoil-explanation labels from Basic Settings after the rollback; baseline restored to the v0.18.4 behavior.
