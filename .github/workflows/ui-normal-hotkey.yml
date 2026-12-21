@@ -30,14 +30,14 @@ jobs:
           $so = Join-Path $out 'stdout.log'; $se = Join-Path $out 'stderr.log'
           $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -WorkingDirectory $app -PassThru -RedirectStandardOutput $so -RedirectStandardError $se
           Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class N {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
-}
-"@
+          using System;
+          using System.Runtime.InteropServices;
+          public static class N {
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+          }
+          "@
           $deadline=(Get-Date).AddSeconds(40); $h=[IntPtr]::Zero
           while((Get-Date)-lt $deadline) {
             Start-Sleep -Milliseconds 500
