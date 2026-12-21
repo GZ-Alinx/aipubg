@@ -1,0 +1,81 @@
+name: Build Windows prebuilt (DirectML)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download offline kit v0.18.9
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'pubg-assist-v0.18.9-ui-polish-offline-full.zip'
+          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.9/$asset"
+          $zip = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $kit = Join-Path $env:RUNNER_TEMP 'kit'
+          Expand-Archive -LiteralPath $zip -DestinationPath $kit -Force
+          Get-ChildItem -LiteralPath $kit | Select-Object Name
+
+      - name: Build DML ai.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'kit\sunone_aimbot_2'
+          Set-Location $src
+          & .\tools\build_dml.ps1 -NonInteractive -DownloadOrUpdateNeeded:$false
+
+      - name: Stage runtime and package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'kit\sunone_aimbot_2'
+          $rel = Join-Path $src 'build\dml\Release'
+          if (-not (Test-Path (Join-Path $rel 'ai.exe'))) { throw 'ai.exe was not produced' }
+          New-Item -ItemType Directory -Force -Path (Join-Path $rel 'models') | Out-Null
+          Copy-Item (Join-Path $src 'models\yolo26s_pubg.onnx') (Join-Path $rel 'models\yolo26s_pubg.onnx') -Force
+          @'
+          @echo off
+          cd /d "%~dp0"
+          start "" "%~dp0ai.exe"
+          '@ | Set-Content -Path (Join-Path $rel 'Start_AI.bat') -Encoding ascii
+
+          $readme = @'
+          PUBG 中文简化版 v0.18.9 预编译运行包
+
+          1. 解压整个文件夹到任意路径。
+          2. 双击 Start_AI.bat（或 ai.exe）。
+          3. 按 Home 打开菜单。基本设置底部「应用并保存配置」。
+
+          这是直接能运行的版本，不需要 Visual Studio、CMake、Ninja，也不需要联网下载依赖。
+          默认参数：自瞄速度 0.02、丢失 2 帧、提前量 0.02、置信度 0.90、
+          压枪开 + 强度 1.0、卡尔曼开、锁定开、头优先。
+          自瞄/压枪触发键在基本设置里改。
+          游戏内持续按住触发键；按 F2 退出，F3 暂停，F4 重载配置，Home 开关菜单。
+
+          注意：仅用于测试。使用第三方辅助程序可能违反游戏规则并导致账号处罚。
+          '@
+          Set-Content -Path (Join-Path $rel 'README_预编译包.txt') -Value $readme -Encoding utf8
+
+          $stage = Join-Path $env:RUNNER_TEMP 'stage'
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item (Join-Path $rel '*') $stage -Recurse -Force
+          Get-ChildItem $stage | Select-Object Name, Length
+          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.9-prebuilt-win64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -CompressionLevel Optimal
+          Get-Item $out | Select-Object FullName, Length
+
+      - name: Upload prebuilt package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubg-assist-v0.18.9-prebuilt-win64
+          path: ${{ runner.temp }}/pubg-assist-v0.18.9-prebuilt-win64.zip
+          if-no-files-found: error
+          retention-days: 30

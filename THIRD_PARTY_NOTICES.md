@@ -11,7 +11,7 @@
 
 - Repository: <https://github.com/NotAlley233/PUBG-AiAim>
 - Commit: `b70f30b480fd362ea8f07e388035e34176ddb513`
-- File: `models/yolo26s.onnx` (shipped as `models/yolo26s_pubg.onnx` in the offline release zip, not in this source-only git repo)
+- File: `models/yolo26s.onnx` (shipped as `models/yolo26s_pubg.onnx` in this repository and in the offline release zip)
 - Model metadata declares **AGPL-3.0**; its source repository is **GPL-3.0**.
 - Model details: Ultralytics YOLO26s, 320x320 input, classes `{0: head, 1: body}`, end2end `[1,300,6]` output, FP16 internals + float32 IO.
 - License texts/notices must be kept. Do not redistribute as a closed-source bundle.
