@@ -87,6 +87,21 @@ jobs:
           $bmp2.Save((Join-Path $out 'printwindow.png'), [System.Drawing.Imaging.ImageFormat]::Png)
           $bmp2.Dispose()
           Write-Host "PrintWindow=$ok"
+          # Scroll the settings page to the bottom and capture the action buttons.
+          [W]::SetCursorPos($r.Left + [int]($w * 0.45), $r.Top + [int]($h * 0.55)) | Out-Null
+          for ($i = 0; $i -lt 25; $i++) {
+            [W]::mouse_event(0x0800, 0, 0, -120 * 3, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 50
+          }
+          Start-Sleep -Seconds 1
+          $shot2 = Join-Path $out 'simple-settings-bottom.png'
+          $bmp3 = New-Object System.Drawing.Bitmap $w, $h
+          $g4 = [System.Drawing.Graphics]::FromImage($bmp3)
+          $g4.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+          $g4.Dispose()
+          $bmp3.Save($shot2, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp3.Dispose()
+          Write-Host "Saved scroll shot $shot2"
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Write-Host '--- screenshot files ---'
           Get-ChildItem $out | Select-Object Name,Length
