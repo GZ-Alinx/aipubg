@@ -52,6 +52,8 @@ public:
     float weapon_confidence_threshold; // HUD icon similarity needed to switch profile
     int weapon_profile; // 0 auto, 1 auto rifle, 2 DMR, 3 bolt, 4 other
     int scope_profile; // 1=1x, 2=2x, 3=3x, 4=4x, 5=6x, 6=8x
+    bool scope_auto_4x_enabled; // detect a 4x scope from the ADS view; 3x/others remain manual
+    float scope_auto_4x_confidence; // softmax confidence threshold for 4x auto-switch
     float scope_recoil_2x;
     float scope_recoil_3x;
     float scope_recoil_4x;

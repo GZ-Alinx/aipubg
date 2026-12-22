@@ -24,6 +24,8 @@ extern Config config;
 extern DetectionBuffer detectionBuffer;
 extern std::atomic<int> g_weapon_class_detected;
 extern std::atomic<int> g_weapon_confidence_pct;
+extern std::atomic<int> g_scope_auto_4x_active;
+extern std::atomic<int> g_scope_auto_confidence_pct;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
 void Overlay_SetOpacity(int opacity255);
@@ -317,11 +319,32 @@ void draw_simple_settings()
     }
     int scopeIndex = std::clamp(config.scope_profile, 1, 6) - 1;
     const char* scopeItems[] = {SunZh::Zh("1x (red dot/holo)"), "2x", "3x", "4x", "6x", "8x"};
-    if (OverlayUI::ComboRow("Scope profile (match the scope in use)", &scopeIndex, scopeItems, 6))
+    if (OverlayUI::ComboRow("Scope profile (manual; 4x can auto)", &scopeIndex, scopeItems, 6))
     {
         config.scope_profile = scopeIndex + 1;
         OverlayConfig_MarkDirty();
     }
+    bool scopeAuto4x = config.scope_auto_4x_enabled;
+    if (OverlayUI::CheckboxRow("Auto-detect 4x scope during ADS", &scopeAuto4x))
+    {
+        config.scope_auto_4x_enabled = scopeAuto4x;
+        OverlayConfig_MarkDirty();
+    }
+    int scopeConfidencePct = static_cast<int>(std::lround(std::clamp(config.scope_auto_4x_confidence, 0.5f, 0.999f) * 100.0f));
+    if (OverlayUI::SliderIntRow("Scope auto confidence (%)", &scopeConfidencePct, 50, 99))
+    {
+        config.scope_auto_4x_confidence = static_cast<float>(scopeConfidencePct) / 100.0f;
+        OverlayConfig_MarkDirty();
+    }
+    if (!config.scope_auto_4x_enabled)
+        ImGui::TextDisabled("%s", SunZh::Zh("Scope auto: off"));
+    else if (g_scope_auto_4x_active.load())
+        ImGui::TextDisabled("%s (%d%%)", SunZh::Zh("Scope auto: 4x detected"), g_scope_auto_confidence_pct.load());
+    else if (g_scope_auto_confidence_pct.load() > 0)
+        ImGui::TextDisabled("%s (%d%%)", SunZh::Zh("Scope auto: waiting for 4x"), g_scope_auto_confidence_pct.load());
+    else
+        ImGui::TextDisabled("%s", SunZh::Zh("Scope auto: waiting for 4x"));
+    ImGui::TextDisabled("%s", SunZh::Zh("3x and other scopes use the manual Scope profile."));
     int confidencePct = static_cast<int>(std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f));
     if (OverlayUI::SliderIntRow("Weapon recognition confidence (%)", &confidencePct, 50, 100))
     {

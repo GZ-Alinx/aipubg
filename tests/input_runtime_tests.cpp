@@ -183,6 +183,8 @@ void resetFixture()
     config.weapon_confidence_threshold = 0.90f;
     config.weapon_profile = 0;
     config.scope_profile = 1;
+    config.scope_auto_4x_enabled = false;
+    config.scope_auto_4x_confidence = 0.90f;
     config.scope_recoil_2x = 1.69f;
     config.scope_recoil_3x = 2.46f;
     config.scope_recoil_4x = 3.27f;

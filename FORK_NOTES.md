@@ -171,3 +171,10 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Added Body/Head aim-point Y offset sliders updating TargetAnchor node params. Aim part selector and deadzone already existed.
 - New config defaults and schema fields; sensitivity/scale clamping; UI 'Weapon & scope' section and HUD recognition status text.
 - Tests: config defaults isolated in resetFixture; existing 7 suites plus earlier safety/deadzone tests must pass.
+
+
+## v0.18.20 4x ADS scope auto-detection
+- Added a tiny grayscale ONNX classifier (models/scope_auto_4x.onnx, 0.78MB) that runs only while the ADS/zoom input is held, at 5Hz, over the centered 0.9h square.
+- Only a high-confidence 4x result (>=0.90 softmax and >=0.20 margin, two consecutive samples) overrides scope_profile; it never writes the manual setting. Releasing ADS or low confidence falls back to the manual profile.
+- 3x auto was intentionally NOT enabled: cross-video tests showed 3x/6x/hip overlap. Inventory-icon recognition (old templates vs 2026 icons) and compass/FOV (no magnification signal) were evaluated and not landed. See docs/scope_auto_4x.md.
+- New config: scope_auto_4x_enabled (default true), scope_auto_4x_confidence (default 0.90). Tests reset flag false.

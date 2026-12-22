@@ -11,12 +11,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Download offline kit v0.18.19
+      - name: Download offline kit v0.18.20
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.19-weapon-scope-aim-offline-full.zip'
-          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.19/$asset"
+          $asset = 'pubg-assist-v0.18.20-scope-auto-4x-offline-full.zip'
+          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.20/$asset"
           $zip = Join-Path $env:RUNNER_TEMP $asset
           Invoke-WebRequest -Uri $url -OutFile $zip
           $kit = Join-Path $env:RUNNER_TEMP 'kit'
@@ -55,6 +55,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $rel 'models') | Out-Null
           Copy-Item (Join-Path $src 'models\yolo26s_pubg.onnx') (Join-Path $rel 'models\yolo26s_pubg.onnx') -Force
           Copy-Item (Join-Path $src 'models\weapon_hud_bank.bin') (Join-Path $rel 'models\weapon_hud_bank.bin') -Force
+          Copy-Item (Join-Path $src 'models\scope_auto_4x.onnx') (Join-Path $rel 'models\scope_auto_4x.onnx') -Force
           # The dev kit gets these from Visual Studio. A prebuilt package must
           # carry them app-locally, or a fresh Windows machine may fail to start ai.exe.
           foreach ($dll in @('msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','vcruntime140.dll','vcruntime140_1.dll','vcruntime140_threads.dll','concrt140.dll','d3dcompiler_47.dll')) {
@@ -68,7 +69,7 @@ jobs:
           '@ | Set-Content -Path (Join-Path $rel 'Start_AI.bat') -Encoding ascii
 
           $readme = @'
-          PUBG 中文简化版 v0.18.19 预编译运行包
+          PUBG 中文简化版 v0.18.20 预编译运行包
 
           1. 解压整个文件夹到任意路径。
           2. 双击 Start_AI.bat（或 ai.exe）。
@@ -89,14 +90,14 @@ jobs:
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item (Join-Path $rel '*') $stage -Recurse -Force
           Get-ChildItem $stage | Select-Object Name, Length
-          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.19-prebuilt-win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.20-prebuilt-win64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -CompressionLevel Optimal
           Get-Item $out | Select-Object FullName, Length
 
       - name: Upload prebuilt package
         uses: actions/upload-artifact@v4
         with:
-          name: pubg-assist-v0.18.19-prebuilt-win64
-          path: ${{ runner.temp }}/pubg-assist-v0.18.19-prebuilt-win64.zip
+          name: pubg-assist-v0.18.20-prebuilt-win64
+          path: ${{ runner.temp }}/pubg-assist-v0.18.20-prebuilt-win64.zip
           if-no-files-found: error
           retention-days: 30

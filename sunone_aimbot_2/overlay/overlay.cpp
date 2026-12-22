@@ -430,8 +430,8 @@ static void DrawTopNavigation()
     ImVec2 panelSize = ImGui::CalcTextSize(panel);
     draw->AddText(ImVec2(textX, window.y + (titleHeight - panelSize.y) * 0.5f), text, panel);
     textX += panelSize.x + 10.0f * scale;
-    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.19");
-    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.19");
+    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.20");
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.20");
 
     // Small status at the right of the title line. Emergency stop (F9) and
     // the pause hotkey both make the paused state obvious.

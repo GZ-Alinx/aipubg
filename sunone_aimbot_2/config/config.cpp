@@ -92,6 +92,8 @@ bool Config::loadConfig(const std::string& filename)
         weapon_confidence_threshold = 0.90f;
         weapon_profile = 0;
         scope_profile = 1;
+        scope_auto_4x_enabled = true;
+        scope_auto_4x_confidence = 0.90f;
         scope_recoil_2x = 1.69f;
         scope_recoil_3x = 2.46f;
         scope_recoil_4x = 3.27f;
@@ -438,6 +440,8 @@ bool Config::loadConfig(const std::string& filename)
     weapon_confidence_threshold = (float)std::clamp(get_double("weapon_confidence_threshold", 0.90), 0.5, 1.0);
     weapon_profile = (int)std::clamp<long>(get_long("weapon_profile", 0), 0, 4);
     scope_profile = (int)std::clamp<long>(get_long("scope_profile", 1), 1, 6);
+    scope_auto_4x_enabled = get_bool("scope_auto_4x_enabled", true);
+    scope_auto_4x_confidence = (float)std::clamp(get_double("scope_auto_4x_confidence", 0.90), 0.5, 0.999);
     scope_recoil_2x = (float)std::clamp(get_double("scope_recoil_2x", 1.69), 0.0, 10.0);
     scope_recoil_3x = (float)std::clamp(get_double("scope_recoil_3x", 2.46), 0.0, 10.0);
     scope_recoil_4x = (float)std::clamp(get_double("scope_recoil_4x", 3.27), 0.0, 10.0);
@@ -762,6 +766,8 @@ bool Config::saveConfig(const std::string& filename)
         << "weapon_confidence_threshold = " << weapon_confidence_threshold << "\n"
         << "weapon_profile = " << weapon_profile << "\n"
         << "scope_profile = " << scope_profile << "\n"
+        << "scope_auto_4x_enabled = " << (scope_auto_4x_enabled ? "true" : "false") << "\n"
+        << "scope_auto_4x_confidence = " << scope_auto_4x_confidence << "\n"
         << "scope_recoil_2x = " << scope_recoil_2x << "\n"
         << "scope_recoil_3x = " << scope_recoil_3x << "\n"
         << "scope_recoil_4x = " << scope_recoil_4x << "\n"
@@ -1037,6 +1043,7 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
     COPY(aim_speed_x_multiplier);COPY(aim_speed_y_multiplier);COPY(aim_speed_dmr_multiplier);COPY(aim_speed_bolt_multiplier);
     COPY(weapon_auto_recognize);COPY(weapon_confidence_threshold);COPY(weapon_profile);COPY(scope_profile);
+    COPY(scope_auto_4x_enabled);COPY(scope_auto_4x_confidence);
     COPY(scope_recoil_2x);COPY(scope_recoil_3x);COPY(scope_recoil_4x);COPY(scope_recoil_6x);COPY(scope_recoil_8x);
     COPY(weapon_recoil_dmr);COPY(weapon_recoil_bolt);
     COPY(overlay_x);COPY(overlay_y);COPY(overlay_width);COPY(overlay_height);

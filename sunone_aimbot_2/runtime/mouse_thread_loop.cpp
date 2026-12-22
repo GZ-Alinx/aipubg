@@ -18,6 +18,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <opencv2/dnn.hpp>
+
 #include "capture.h"
 #include "mouse.h"
 #include "AimbotTarget.h"
@@ -541,6 +543,129 @@ bool CaptureWeaponHudPair(cv::Mat& top, cv::Mat& bottom)
     return success;
 }
 
+bool CaptureScopeCenterBgr(cv::Mat& outBgr)
+{
+    const int sw = ::GetSystemMetrics(SM_CXSCREEN);
+    const int sh = ::GetSystemMetrics(SM_CYSCREEN);
+    if (sw < 640 || sh < 480) return false;
+    const int side = std::max(64, static_cast<int>(std::lround(std::min(sw, sh) * 0.9)));
+    const int x = (sw - side) / 2;
+    const int y = (sh - side) / 2;
+    HDC screen = ::GetDC(nullptr);
+    if (!screen) return false;
+    HDC memory = ::CreateCompatibleDC(screen);
+    HBITMAP bitmap = memory ? ::CreateCompatibleBitmap(screen, side, side) : nullptr;
+    if (!memory || !bitmap)
+    {
+        if (bitmap) ::DeleteObject(bitmap);
+        if (memory) ::DeleteDC(memory);
+        ::ReleaseDC(nullptr, screen);
+        return false;
+    }
+    HGDIOBJ old = ::SelectObject(memory, bitmap);
+    const BOOL blt = old ? ::BitBlt(memory, 0, 0, side, side, screen, x, y, SRCCOPY | CAPTUREBLT) : FALSE;
+    if (old) ::SelectObject(memory, old);
+    bool success = false;
+    if (blt)
+    {
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = side;
+        info.bmiHeader.biHeight = -side;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        cv::Mat bgra(side, side, CV_8UC4);
+        if (::GetDIBits(memory, bitmap, 0, side, bgra.data, &info, DIB_RGB_COLORS) == side)
+        {
+            cv::cvtColor(bgra, outBgr, cv::COLOR_BGRA2BGR);
+            success = true;
+        }
+    }
+    ::DeleteObject(bitmap);
+    ::DeleteDC(memory);
+    ::ReleaseDC(nullptr, screen);
+    return success;
+}
+
+// A tiny 4-class CNN (3x / 4x / 6x / other) over a centered 0.9h square crop.
+// It is only used while the aim/zoom button is held; 3x and other scopes are
+// deliberately NOT switched from this classifier because cross-video tests
+// showed that 3x/6x/hip cases can overlap. Only a very confident 4x result is
+// accepted. This keeps the already-validated manual scope profile as fallback.
+class ScopeAuto4xDetector
+{
+public:
+    static ScopeAuto4xDetector& Instance()
+    {
+        static ScopeAuto4xDetector detector;
+        return detector;
+    }
+
+    bool EnsureLoaded()
+    {
+        if (attempted_) return loaded_;
+        attempted_ = true;
+        const char* paths[] = {"models/scope_auto_4x.onnx", "scope_auto_4x.onnx"};
+        for (const char* path : paths)
+        {
+            try
+            {
+                net_ = cv::dnn::readNetFromONNX(path);
+                if (!net_.empty())
+                {
+                    loaded_ = true;
+                    break;
+                }
+            }
+            catch (const cv::Exception&)
+            {
+                loaded_ = false;
+            }
+        }
+        if (!loaded_)
+            std::cerr << "[ScopeAuto4x] models/scope_auto_4x.onnx not found/loadable; "
+                         "4x auto detection stays off." << std::endl;
+        return loaded_;
+    }
+
+    bool Predict4x(const cv::Mat& centerBgr, float& confidence4x, float& margin)
+    {
+        confidence4x = 0.0f;
+        margin = 0.0f;
+        if (!loaded_ || centerBgr.empty() || centerBgr.type() != CV_8UC3) return false;
+        cv::Mat gray, f;
+        cv::cvtColor(centerBgr, gray, cv::COLOR_BGR2GRAY);
+        cv::resize(gray, gray, cv::Size(112, 112), 0, 0, cv::INTER_AREA);
+        gray.convertTo(f, CV_32F, 1.0 / 255.0);
+        cv::Scalar mean, stddev;
+        cv::meanStdDev(f, mean, stddev);
+        const double sigma = stddev[0] + 1e-5;
+        cv::subtract(f, cv::Scalar(mean[0]), f);
+        cv::multiply(f, cv::Scalar(1.0 / sigma), f);
+        cv::Mat blob = cv::dnn::blobFromImage(f, 1.0, cv::Size(112, 112), cv::Scalar(), false, false);
+        net_.setInput(blob);
+        cv::Mat out = net_.forward();
+        if (out.total() < 4) return false;
+        const float* logits = out.ptr<float>();
+        float maxLogit = logits[0];
+        for (int i = 1; i < 4; ++i) maxLogit = std::max(maxLogit, logits[i]);
+        float sum = 0.0f;
+        float probs[4];
+        for (int i = 0; i < 4; ++i) { probs[i] = std::exp(logits[i] - maxLogit); sum += probs[i]; }
+        for (float& p : probs) p /= sum;
+        confidence4x = probs[1]; // 3x, 4x, 6x, other
+        float bestOther = std::max(std::max(probs[0], probs[2]), probs[3]);
+        margin = confidence4x - bestOther;
+        return true;
+    }
+
+private:
+    bool attempted_ = false;
+    bool loaded_ = false;
+    cv::dnn::Net net_;
+};
+
 NodeGraph::Movement ScaleMovementAxes(const NodeGraph::Movement& input, double scaleX, double scaleY)
 {
     if (std::abs(scaleX - 1.0) < 1e-6 && std::abs(scaleY - 1.0) < 1e-6) return input;
@@ -564,6 +689,8 @@ NodeGraph::Movement ScaleMovementAxes(const NodeGraph::Movement& input, double s
 
 std::atomic<int> g_weapon_class_detected{-1};
 std::atomic<int> g_weapon_confidence_pct{0};
+std::atomic<int> g_scope_auto_4x_active{0};
+std::atomic<int> g_scope_auto_confidence_pct{0};
 
 void createInputDevices();
 void assignInputDevices();
@@ -604,6 +731,10 @@ void mouseThreadFunction(MouseThread& mouseThread)
     int recognizedWeaponClass = -1;
     int lastLoggedWeaponClass = -2;
     std::chrono::steady_clock::time_point lastWeaponHudSample{};
+    bool scopeAuto4xActive = false;
+    int scopeAuto4xStreak = 0;
+    int scopeAuto4xMissStreak = 0;
+    std::chrono::steady_clock::time_point lastScopeAutoSample{};
 
     auto resetSelections = [&]() {
         recoilRemainder = 0.0;
@@ -631,6 +762,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
         float weaponConfidenceThreshold = 0.90f;
         int weaponProfile = 0;
         int scopeProfile = 1;
+        bool scopeAuto4xEnabled = false;
+        float scopeAuto4xConfidence = 0.90f;
         float aimSpeedXMult = 1.0f, aimSpeedYMult = 1.0f;
         float aimSpeedDmrMult = 1.0f, aimSpeedBoltMult = 1.0f;
         float scopeRecoil2x = 1.69f, scopeRecoil3x = 2.46f, scopeRecoil4x = 3.27f;
@@ -650,6 +783,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
             weaponConfidenceThreshold = config.weapon_confidence_threshold;
             weaponProfile = config.weapon_profile;
             scopeProfile = config.scope_profile;
+            scopeAuto4xEnabled = config.scope_auto_4x_enabled;
+            scopeAuto4xConfidence = config.scope_auto_4x_confidence;
             aimSpeedXMult = config.aim_speed_x_multiplier;
             aimSpeedYMult = config.aim_speed_y_multiplier;
             aimSpeedDmrMult = config.aim_speed_dmr_multiplier;
@@ -1007,6 +1142,50 @@ void mouseThreadFunction(MouseThread& mouseThread)
             g_weapon_confidence_pct.store(0, std::memory_order_relaxed);
         }
 
+        // Automatic 4x scope detection: only while ADS is held and only a
+        // high-confidence 4x result (two consecutive frames) is accepted.
+        // Everything else falls back to the manual scope profile.
+        const bool scopeZoomHeld = zooming.load();
+        if (scopeAuto4xEnabled && scopeZoomHeld && !foregroundBlocked)
+        {
+            if (lastScopeAutoSample.time_since_epoch().count() == 0 ||
+                graphActionNow - lastScopeAutoSample >= std::chrono::milliseconds(200))
+            {
+                lastScopeAutoSample = graphActionNow;
+                cv::Mat center;
+                if (ScopeAuto4xDetector::Instance().EnsureLoaded() && CaptureScopeCenterBgr(center))
+                {
+                    float p4x = 0.0f, margin = 0.0f;
+                    if (ScopeAuto4xDetector::Instance().Predict4x(center, p4x, margin))
+                    {
+                        g_scope_auto_confidence_pct.store(static_cast<int>(std::lround(p4x * 100.0f)), std::memory_order_relaxed);
+                        if (p4x >= scopeAuto4xConfidence && margin >= 0.20f)
+                        {
+                            scopeAuto4xMissStreak = 0;
+                            if (scopeAuto4xStreak < 2) ++scopeAuto4xStreak;
+                            if (scopeAuto4xStreak >= 2) scopeAuto4xActive = true;
+                        }
+                        else
+                        {
+                            scopeAuto4xStreak = 0;
+                            if (++scopeAuto4xMissStreak >= 2) scopeAuto4xActive = false;
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            scopeAuto4xActive = false;
+            scopeAuto4xStreak = 0;
+            scopeAuto4xMissStreak = 0;
+            lastScopeAutoSample = {};
+            g_scope_auto_confidence_pct.store(0, std::memory_order_relaxed);
+        }
+        g_scope_auto_4x_active.store((scopeAuto4xEnabled && scopeAuto4xActive) ? 1 : 0, std::memory_order_relaxed);
+        int effectiveScopeProfile = scopeProfile;
+        if (scopeAuto4xEnabled && scopeAuto4xActive) effectiveScopeProfile = 4;
+
         int effectiveWeaponClass = -1;
         if (weaponProfile >= 1 && weaponProfile <= 4) effectiveWeaponClass = weaponProfile - 1;
         else if (weaponAutoRecognize) effectiveWeaponClass = recognizedWeaponClass;
@@ -1015,7 +1194,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         if (effectiveWeaponClass == 1) { classAimScale = aimSpeedDmrMult; classRecoilScale = weaponRecoilDmr; }
         else if (effectiveWeaponClass == 2) { classAimScale = aimSpeedBoltMult; classRecoilScale = weaponRecoilBolt; }
         float scopeRecoil = 1.0f;
-        switch (scopeProfile)
+        switch (effectiveScopeProfile)
         {
             case 2: scopeRecoil = scopeRecoil2x; break;
             case 3: scopeRecoil = scopeRecoil3x; break;
