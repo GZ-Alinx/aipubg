@@ -738,17 +738,17 @@ void foregroundSafetyBlocksOutput()
 
 void aimDeadzoneBlocksCloseTarget()
 {
-    resetFixture();
-    aiming = true;
-    config.aim_deadzone_px = 50;
-    auto state = std::make_shared<FakeState>();
-    FakeInput device(state);
-    auto mouse = makeMouse(&device);
-    const auto publishOffsetTarget = [&] {
+    const auto publishOffsetTarget = [] {
         return detectionBuffer.setForGeneration(detectionBuffer.currentGeneration(),
             { cv::Rect(180, 120, 40, 80) }, { 0 }, { 0.9f }, Clock::now());
     };
     {
+        resetFixture();
+        aiming = true;
+        config.aim_deadzone_px = 50;
+        auto state = std::make_shared<FakeState>();
+        FakeInput device(state);
+        auto mouse = makeMouse(&device);
         MouseLoop loop(*mouse);
         require(publishOffsetTarget(), "Deadzone target must be accepted");
         {
@@ -756,7 +756,15 @@ void aimDeadzoneBlocksCloseTarget()
             const bool moved = state->cv.wait_for(lock, 350ms, [&] { return state->moves > 0; });
             require(!moved, "Aim dead zone must clear movement for a point within the configured radius");
         }
+    }
+    {
+        resetFixture();
+        aiming = true;
         config.aim_deadzone_px = 0;
+        auto state = std::make_shared<FakeState>();
+        FakeInput device(state);
+        auto mouse = makeMouse(&device);
+        MouseLoop loop(*mouse);
         require(publishOffsetTarget(), "Post-deadzone target must be accepted");
         waitFor(state, [&] { return state->moves > 0; }, "Aim dead zone reset did not resume movement");
     }
