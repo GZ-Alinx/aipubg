@@ -2,6 +2,19 @@ name: Screenshot actual Windows UI
 
 on:
   workflow_dispatch:
+    inputs:
+      djj_e2e_email:
+        description: 'Optional temp DJJ account email for real login E2E'
+        required: false
+        type: string
+      djj_e2e_password:
+        description: 'Optional temp DJJ account password'
+        required: false
+        type: string
+      djj_e2e_code:
+        description: 'Optional temp DJJ activation code'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -89,6 +102,76 @@ jobs:
           Write-Host '--- config head ---'
           Get-Content $cfg -TotalCount 12
           Write-Host '--- saved normal first-run screenshot ---'
+
+      - name: DJJ real login and activation E2E (optional)
+        if: ${{ inputs.djj_e2e_email != '' }}
+        shell: pwsh
+        env:
+          DJJ_E2E_EMAIL: ${{ inputs.djj_e2e_email }}
+          DJJ_E2E_PASSWORD: ${{ inputs.djj_e2e_password }}
+          DJJ_E2E_CODE: ${{ inputs.djj_e2e_code }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.23-prebuilt'
+          $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $so = Join-Path $out 'e2e.stdout.log'; $se = Join-Path $out 'e2e.stderr.log'
+          $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -WorkingDirectory $app -PassThru -RedirectStandardOutput $so -RedirectStandardError $se
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class WNDE {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+          }
+          "@
+          try { [WNDE]::SetProcessDPIAware() | Out-Null } catch {}
+          $deadline=(Get-Date).AddSeconds(60); $h=[IntPtr]::Zero
+          while((Get-Date) -lt $deadline){
+            Start-Sleep -Milliseconds 500
+            $proc=Get-Process -Id $p.Id -ErrorAction SilentlyContinue; if(-not $proc){break}
+            $hh=[WNDE]::FindWindow('Chrome','Chrome'); if($hh -ne [IntPtr]::Zero){$h=$hh;break}
+          }
+          if($h -eq [IntPtr]::Zero){ Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'E2E login window not found' }
+          [WNDE]::ShowWindow($h,5)|Out-Null; [WNDE]::SetForegroundWindow($h)|Out-Null; Start-Sleep -Milliseconds 700
+          $r=New-Object WNDE+RECT; [WNDE]::GetWindowRect($h,[ref]$r)|Out-Null
+          function ClickRel([int]$x,[int]$y){
+            [WNDE]::SetCursorPos($r.Left+$x,$r.Top+$y)|Out-Null; Start-Sleep -Milliseconds 150
+            [WNDE]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [WNDE]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 350
+          }
+          function Shot([string]$name){
+            $bmp=New-Object System.Drawing.Bitmap 960,680
+            $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.Left,$r.Top,0,0,(New-Object System.Drawing.Size 960,680)); $g.Dispose()
+            $bmp.Save((Join-Path $out $name),[System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); Write-Host "E2E screenshot $name"
+          }
+          Shot 'e2e-00-login.png'
+          ClickRel 653 198; [System.Windows.Forms.SendKeys]::SendWait($env:DJJ_E2E_EMAIL); Start-Sleep -Milliseconds 500
+          ClickRel 653 268; [System.Windows.Forms.SendKeys]::SendWait($env:DJJ_E2E_PASSWORD); Start-Sleep -Milliseconds 500
+          Shot 'e2e-01-filled.png'
+          ClickRel 653 350
+          Start-Sleep -Seconds 5
+          Shot 'e2e-02-after-login.png'
+          ClickRel 600 217; [System.Windows.Forms.SendKeys]::SendWait($env:DJJ_E2E_CODE); Start-Sleep -Milliseconds 600
+          Shot 'e2e-03-code.png'
+          ClickRel 653 266
+          Start-Sleep -Seconds 3
+          Shot 'e2e-04-preview.png'
+          ClickRel 653 374
+          Start-Sleep -Seconds 4
+          Shot 'e2e-05-receipt.png'
+          ClickRel 653 382
+          Start-Sleep -Seconds 5
+          Shot 'e2e-06-main.png'
+          if(Test-Path $se){ Write-Host '--- e2e stderr ---'; Get-Content $se -Tail 30 }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
       - name: Capture DJJ login gate
         shell: pwsh
