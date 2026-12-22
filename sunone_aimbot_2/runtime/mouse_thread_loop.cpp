@@ -6,7 +6,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cwchar>
+#include <cwctype>
 #include <memory>
+#include <string>
 #include <limits>
 #include <optional>
 #include <unordered_map>
@@ -201,6 +204,62 @@ bool CaptureAmmoHudState(bool& redZero, bool& normalDigits)
     ::ReleaseDC(nullptr, screen);
     return success;
 }
+
+bool ContainsNoCase(const wchar_t* haystack, const wchar_t* needle)
+{
+    if (!haystack || !needle || !*needle) return false;
+    const size_t haystackLength = std::wcslen(haystack);
+    const size_t needleLength = std::wcslen(needle);
+    if (needleLength > haystackLength) return false;
+    for (size_t i = 0; i + needleLength <= haystackLength; ++i)
+    {
+        size_t j = 0;
+        for (; j < needleLength; ++j)
+            if (std::towlower(haystack[i + j]) != std::towlower(needle[j])) break;
+        if (j == needleLength) return true;
+    }
+    return false;
+}
+
+// Safety gate: only PUBG's foreground window should produce mouse output.
+// PUBG is an Unreal Engine game (window class UnrealWindow, executable
+// TslGame.exe). Process-name lookup is preferred but class is also checked so
+// the guard still works when anti-cheat blocks process handle access.
+bool IsPubgForegroundWindow()
+{
+    const HWND foreground = ::GetForegroundWindow();
+    if (!foreground) return false;
+
+    wchar_t windowClass[128] = {};
+    if (::GetClassNameW(foreground, windowClass, 128) > 0 &&
+        ContainsNoCase(windowClass, L"UnrealWindow"))
+        return true;
+
+    DWORD processId = 0;
+    ::GetWindowThreadProcessId(foreground, &processId);
+    if (processId != 0)
+    {
+        HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+        if (process)
+        {
+            wchar_t imagePath[MAX_PATH] = {};
+            DWORD length = MAX_PATH;
+            if (::QueryFullProcessImageNameW(process, 0, imagePath, &length))
+            {
+                const wchar_t* baseName = imagePath;
+                for (const wchar_t* p = imagePath; *p; ++p)
+                    if (*p == L'\\' || *p == L'/') baseName = p + 1;
+                if (ContainsNoCase(baseName, L"tslgame") || ContainsNoCase(baseName, L"pubg"))
+                {
+                    ::CloseHandle(process);
+                    return true;
+                }
+            }
+            ::CloseHandle(process);
+        }
+    }
+    return false;
+}
 }
 
 void createInputDevices();
@@ -236,6 +295,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
     bool ammoHudEmpty = false;
     std::chrono::steady_clock::time_point lastTargetSeenAt{};
     std::chrono::steady_clock::time_point lastAmmoHudSample{};
+    std::chrono::steady_clock::time_point lastForegroundCheck{};
+    bool safetyForegroundOnlyLast = false;
+    bool foregroundAllowsOutput = true;
 
     auto resetSelections = [&]() {
         recoilRemainder = 0.0;
@@ -257,6 +319,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
         int detectionResolution = 0;
         int aimDeadzonePx = 0;
         bool ammoGuardEnabled = false;
+        bool safetyForegroundOnly = false;
+        float recoilTargetHoldSec = 3.0f;
         bool pausedNow = false;
         std::uint64_t observationGeneration = controlGeneration;
 
@@ -265,6 +329,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
             detectionResolution = config.detection_resolution;
             aimDeadzonePx = config.aim_deadzone_px;
             ammoGuardEnabled = config.ammo_guard_enabled;
+            safetyForegroundOnly = config.safety_foreground_only;
+            recoilTargetHoldSec = config.recoil_target_hold_sec;
         }
 
         const bool aimingNow = aiming.load();
@@ -538,9 +604,28 @@ void mouseThreadFunction(MouseThread& mouseThread)
         }
 
         const auto graphActionNow = std::chrono::steady_clock::now();
-        if (actions.valid && actions.aim) lastTargetSeenAt = graphActionNow;
+        if (safetyForegroundOnly)
+        {
+            if (!safetyForegroundOnlyLast || lastForegroundCheck.time_since_epoch().count() == 0 ||
+                graphActionNow - lastForegroundCheck >= std::chrono::milliseconds(100))
+            {
+                foregroundAllowsOutput = IsPubgForegroundWindow();
+                lastForegroundCheck = graphActionNow;
+            }
+        }
+        else
+        {
+            foregroundAllowsOutput = true;
+            lastForegroundCheck = {};
+        }
+        safetyForegroundOnlyLast = safetyForegroundOnly;
+        const bool foregroundBlocked = safetyForegroundOnly && !foregroundAllowsOutput;
+        if (foregroundBlocked) lastTargetSeenAt = {};
+        else if (actions.valid && actions.aim) lastTargetSeenAt = graphActionNow;
+        const auto recoilHold = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(std::max(0.0f, recoilTargetHoldSec)));
         const bool targetSeenRecently = lastTargetSeenAt.time_since_epoch().count() != 0 &&
-            graphActionNow - lastTargetSeenAt <= std::chrono::seconds(3);
+            graphActionNow - lastTargetSeenAt <= recoilHold;
 
         // Sample the small bottom-centre ammo strip ~20 Hz. A failed screen
         // copy keeps the previous state rather than assuming a reload finished.
@@ -565,9 +650,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
             std::hypot(actions.aimPoint.x - context.center.x, actions.aimPoint.y - context.center.y) <= aimDeadzonePx;
 
         graphAimActive = actions.valid && actions.aim;
-        if (actions.valid && actions.aim && hasNewDetection && !ammoBlocked && !aimInsideDeadzone)
+        if (actions.valid && actions.aim && hasNewDetection && !ammoBlocked && !foregroundBlocked && !aimInsideDeadzone)
             for(const auto& movement:actions.movements)mouseThread.dispatchGraphMovement(movement);
-        else if (!actions.valid || !actions.aim || ammoBlocked || aimInsideDeadzone)
+        else if (!actions.valid || !actions.aim || ammoBlocked || foregroundBlocked || aimInsideDeadzone)
             mouseThread.clearQueuedMoves();
 
         // Stateful nodes belong to every evaluated branch, including conditions
@@ -585,12 +670,12 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
         // Scope and activation are explicit graph nodes. Runtime only enforces
         // current observed-target ownership and the capture generation gate.
-        if (!ammoBlocked && actions.valid && actions.autoShoot && actions.shootTarget.valid && actions.shootTarget.observed)
+        if (!ammoBlocked && !foregroundBlocked && actions.valid && actions.autoShoot && actions.shootTarget.valid && actions.shootTarget.observed)
             mouseThread.pressMouse();
         else
             mouseThread.releaseMouse();
 
-        if (!ammoBlocked && actions.valid && actions.recoil && targetSeenRecently && std::isfinite(actions.recoilStrength) && actions.recoilStrength != 0)
+        if (!ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently && std::isfinite(actions.recoilStrength) && actions.recoilStrength != 0)
         {
             // Device counts are integers. Carry sub-count strength between
             // active ticks instead of truncating each tick's movement to zero.

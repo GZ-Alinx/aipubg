@@ -28,6 +28,7 @@ OverlayWindowGeometry::Mode Overlay_GetWindowMode();
 void Overlay_ToggleMaximized();
 void Overlay_ToggleFullscreen();
 void Overlay_Hide();
+void Overlay_RecoverConsole();
 bool Overlay_StartMcp();
 void Overlay_OpenGraphNode(int graph,int node);
 

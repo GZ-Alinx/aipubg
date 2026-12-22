@@ -34,6 +34,7 @@ public:
     bool auto_aim;
     bool tracker_enabled;
     bool ammo_guard_enabled; // pause aim/recoil when the HUD shows a red zero ammo digit
+    bool safety_foreground_only; // only emit mouse output while PUBG is the foreground game
 
     // Mouse
     int fovX;
@@ -63,6 +64,7 @@ public:
 
     bool easynorecoil;
     float easynorecoilstrength;
+    float recoil_target_hold_sec; // keep recoil after a target is lost for at most this long
     std::string input_method; // "WIN32", "GHUB", "RAZER", "ARDUINO", "RP2350", "TEENSY41", "TEENSY41_HID", "KMBOX_NET", "KMBOX_A", "MAKCU"
 
     // Wind mouse
@@ -147,6 +149,8 @@ public:
     std::vector<std::string> button_pause;
     std::vector<std::string> button_reload_config;
     std::vector<std::string> button_open_overlay;
+    std::vector<std::string> button_restore_overlay;
+    std::vector<std::string> button_emergency_stop;
     bool enable_arrows_settings;
 
     // Overlay

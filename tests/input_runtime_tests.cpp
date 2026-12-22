@@ -172,6 +172,7 @@ void resetFixture()
     // Keep existing geometry/recoil fixtures independent of the optional
     // screen-HUD guard and new aim dead zone; dedicated tests cover those.
     config.ammo_guard_enabled = false;
+    config.safety_foreground_only = false;
     config.aim_deadzone_px = 0;
     config.detection_resolution = 320;
     config.fovX = 90;
@@ -699,6 +700,52 @@ void fractionalRecoilPreservesMovementAndFeedback()
     }
 }
 
+void foregroundSafetyBlocksOutput()
+{
+    resetFixture();
+    config.safety_foreground_only = true;
+    aiming = true;
+    shooting = true;
+    zooming = true;
+    auto state = std::make_shared<FakeState>();
+    FakeInput device(state);
+    auto mouse = makeMouse(&device);
+    bool moved = false;
+    {
+        MouseLoop loop(*mouse);
+        publishTarget();
+        std::unique_lock<std::mutex> lock(state->mutex);
+        moved = state->cv.wait_for(lock, 400ms, [&] { return state->moves > 0; });
+    }
+    require(!moved, "Foreground safety must block mouse output when PUBG is not the foreground window");
+}
+
+void aimDeadzoneBlocksCloseTarget()
+{
+    resetFixture();
+    aiming = true;
+    config.aim_deadzone_px = 50;
+    auto state = std::make_shared<FakeState>();
+    FakeInput device(state);
+    auto mouse = makeMouse(&device);
+    const auto publishOffsetTarget = [&] {
+        return detectionBuffer.setForGeneration(detectionBuffer.currentGeneration(),
+            { cv::Rect(180, 120, 40, 80) }, { 0 }, { 0.9f }, Clock::now());
+    };
+    {
+        MouseLoop loop(*mouse);
+        require(publishOffsetTarget(), "Deadzone target must be accepted");
+        {
+            std::unique_lock<std::mutex> lock(state->mutex);
+            const bool moved = state->cv.wait_for(lock, 350ms, [&] { return state->moves > 0; });
+            require(!moved, "Aim dead zone must clear movement for a point within the configured radius");
+        }
+        config.aim_deadzone_px = 0;
+        require(publishOffsetTarget(), "Post-deadzone target must be accepted");
+        waitFor(state, [&] { return state->moves > 0; }, "Aim dead zone reset did not resume movement");
+    }
+}
+
 void editorCaptureReleasesAndBlocksInput()
 {
     resetFixture();
@@ -1040,6 +1087,8 @@ int main()
         { "graph coordinates drive movement", graphCoordinatesDriveMovement },
         { "recoil requires recent target", recoilGraphRequiresRecentTarget },
         { "fractional recoil movement and feedback", fractionalRecoilPreservesMovementAndFeedback },
+        { "foreground safety blocks output", foregroundSafetyBlocksOutput },
+        { "aim deadzone blocks close target", aimDeadzoneBlocksCloseTarget },
         { "editor capture releases and blocks input", editorCaptureReleasesAndBlocksInput },
         { "drawing samples latest motion while editing", drawingSamplesLatestMotionWhileEditorOwnsInput },
         { "explicit scope node controls shooting", explicitScopeNodeControlsShooting },

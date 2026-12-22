@@ -154,3 +154,12 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Replayed the detector logic over all 3600 frames of the 60s 720p clip: red-zero triggered only during the real empty windows (3.55-4.05s and 12.10-12.18s), with no false red-zero during normal digits or hidden-HUD reload intervals.
 - State machine deliberately waits for white ammo digits after empty; in 1080p reload the red zero disappears at 2.05s, HUD digits are absent until 2.77s, and white digits return at 2.77s, so it keeps aim/recoil blocked during that gap.
 - FORK_NOTES/README_CN updated; no change to user's validated v0.18.4 recoil/aim parameters.
+
+
+## v0.18.18 recovery hotkeys and safety
+- Added F10 "Restore console" hotkey (config button_restore_overlay, editable on Hotkeys). It is polled in the overlay thread even while the UI is hidden: turns overlay_exclude_from_capture off, opacity to 255, UI scale to 1.0, re-centers a 720x680 windowed console, brings it to front and selects Basic Settings. Works when the console was hidden from the cloud/recording or moved off-screen.
+- F12 open now self-heals: opening a hidden console with F12 forces overlay_exclude_from_capture=false and opacity=255, so the "hide UI in screen capture" switch can no longer leave the console unrecoverable. F12 when visible still hides it.
+- Added F9 "Emergency stop" hotkey (config button_emergency_stop, editable on Hotkeys): pauses detection/mouse output immediately and brings the console back. Header shows orange "● Paused" while paused; Safety section explains F3/Resume output. Resume via F3 or the Safety "Resume output" button.
+- Added safety checkbox "Only output when PUBG is the foreground game" (config safety_foreground_only, default ON). The mouse loop allows output only when the foreground window class is UnrealWindow or the foreground executable name contains tslgame/pubg. This guard is checked every 100ms; blocked frames clear queued aim and suppress aim, auto-shoot and recoil. Tests disable it in resetFixture; new test verifies blocking.
+- Console parameters exposed: UI scale (0.85-1.35, config overlay_ui_scale already existed) and recoil target-loss hold seconds (0-10, default 3.0, config recoil_target_hold_sec) in Basic Settings.
+- New tests: foreground safety blocks output; aim deadzone 50px blocks a close target then resumes at 0px. Screenshot workflow now verifies F10 recovery and F9 emergency pause screenshots.

@@ -76,6 +76,7 @@ bool Config::loadConfig(const std::string& filename)
         auto_aim = false;
         tracker_enabled = true;
         ammo_guard_enabled = true;
+        safety_foreground_only = true;
 
         // Mouse
         fovX = 106;
@@ -105,6 +106,7 @@ bool Config::loadConfig(const std::string& filename)
 
         easynorecoil = true;
         easynorecoilstrength = 1.0f;
+        recoil_target_hold_sec = 3.0f;
         input_method = "WIN32";
 
         // Wind mouse
@@ -197,6 +199,8 @@ bool Config::loadConfig(const std::string& filename)
         button_pause = splitString("F3");
         button_reload_config = splitString("F4");
         button_open_overlay = splitString("F12");
+        button_restore_overlay = splitString("F10");
+        button_emergency_stop = splitString("F9");
         enable_arrows_settings = false;
 
         // Overlay
@@ -403,6 +407,7 @@ bool Config::loadConfig(const std::string& filename)
     auto_aim = get_bool("auto_aim", false);
     tracker_enabled = get_bool("tracker_enabled", true);
     ammo_guard_enabled = get_bool("ammo_guard_enabled", true);
+    safety_foreground_only = get_bool("safety_foreground_only", true);
 
     // Mouse
     fovX = get_long("fovX", 106);
@@ -432,6 +437,7 @@ bool Config::loadConfig(const std::string& filename)
 
     easynorecoil = get_bool("easynorecoil", true);
     easynorecoilstrength = (float)get_double("easynorecoilstrength", 1.0);
+    recoil_target_hold_sec = (float)std::clamp(get_double("recoil_target_hold_sec", 3.0), 0.0, 10.0);
     input_method = get_string("input_method", "WIN32");
 
     // Wind mouse
@@ -522,6 +528,8 @@ bool Config::loadConfig(const std::string& filename)
     button_pause = splitString(get_string("button_pause", "F3"));
     button_reload_config = splitString(get_string("button_reload_config", "F4"));
     button_open_overlay = splitString(get_string("button_open_overlay", "F12"));
+    button_restore_overlay = splitString(get_string("button_restore_overlay", "F10"));
+    button_emergency_stop = splitString(get_string("button_emergency_stop", "F9"));
     // v0.18.14: the old shared default was Home. Migrate untouched old
     // configs so the new F12 binding works without deleting config.ini.
     if (button_open_overlay.size() == 1 && button_open_overlay[0] == "Home")
@@ -706,7 +714,8 @@ bool Config::saveConfig(const std::string& filename)
         << "head_y_offset = " << head_y_offset << "\n"
         << "auto_aim = " << (auto_aim ? "true" : "false") << "\n"
         << "tracker_enabled = " << (tracker_enabled ? "true" : "false") << "\n"
-        << "ammo_guard_enabled = " << (ammo_guard_enabled ? "true" : "false") << "\n\n";
+        << "ammo_guard_enabled = " << (ammo_guard_enabled ? "true" : "false") << "\n"
+        << "safety_foreground_only = " << (safety_foreground_only ? "true" : "false") << "\n\n";
 
     // Mouse
     file << "# Mouse move\n"
@@ -742,6 +751,7 @@ bool Config::saveConfig(const std::string& filename)
         << "easynorecoil = " << (easynorecoil ? "true" : "false") << "\n"
         << std::fixed << std::setprecision(1)
         << "easynorecoilstrength = " << easynorecoilstrength << "\n"
+        << "recoil_target_hold_sec = " << recoil_target_hold_sec << "\n"
 
         << "# WIN32, GHUB, RAZER, ARDUINO, RP2350, TEENSY41, TEENSY41_HID, KMBOX_NET, KMBOX_A, MAKCU\n"
         << "input_method = " << input_method << "\n\n";
@@ -841,6 +851,8 @@ bool Config::saveConfig(const std::string& filename)
         << "button_pause = " << joinStrings(button_pause) << "\n"
         << "button_reload_config = " << joinStrings(button_reload_config) << "\n"
         << "button_open_overlay = " << joinStrings(button_open_overlay) << "\n"
+        << "button_restore_overlay = " << joinStrings(button_restore_overlay) << "\n"
+        << "button_emergency_stop = " << joinStrings(button_emergency_stop) << "\n"
         << "enable_arrows_settings = " << (enable_arrows_settings ? "true" : "false") << "\n\n";
 
     // Overlay
@@ -975,8 +987,9 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(teensy_hid_open_index);COPY(teensy_hid_packet_timeout_ms);COPY(teensy_hid_reconnect_interval_ms);
     COPY(kmbox_net_ip);COPY(kmbox_net_port);COPY(kmbox_net_uuid);COPY(kmbox_a_pidvid);
     COPY(makcu_baudrate);COPY(makcu_port);COPY(makcu_enable_keys);
-    COPY(button_targeting);COPY(button_shoot);COPY(button_zoom);COPY(button_exit);COPY(button_pause);COPY(button_reload_config);COPY(button_open_overlay);COPY(enable_arrows_settings);
+    COPY(button_targeting);COPY(button_shoot);COPY(button_zoom);COPY(button_exit);COPY(button_pause);COPY(button_reload_config);COPY(button_open_overlay);COPY(button_restore_overlay);COPY(button_emergency_stop);COPY(enable_arrows_settings);
     COPY(overlay_opacity);COPY(overlay_ui_scale);COPY(overlay_sidebar_collapsed);COPY(overlay_exclude_from_capture);COPY(local_mcp_enabled);
+    COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
     COPY(overlay_x);COPY(overlay_y);COPY(overlay_width);COPY(overlay_height);
     COPY(cpuCoreReserveCount);COPY(systemMemoryReserveMB);COPY(verbose);
 #ifdef USE_CUDA

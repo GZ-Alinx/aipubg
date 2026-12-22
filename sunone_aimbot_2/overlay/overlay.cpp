@@ -110,7 +110,7 @@ static RECT g_sidebarToggleRect{};
 static OverlayWindowControls::Strip g_windowControls;
 static bool g_pendingOverlayGeometryDirty = false;
 static OverlayWindowGeometry::Presentation g_windowPresentation;
-enum class WindowAction { None, Maximize, Fullscreen, Hide, Show, Windowed, SetMaximized, SetFullscreen };
+enum class WindowAction { None, Maximize, Fullscreen, Hide, Show, Windowed, SetMaximized, SetFullscreen, Recover };
 static int g_agentPause=-1;
 static WindowAction g_windowAction = WindowAction::None;
 static bool g_applyingWindowMode = false;
@@ -139,6 +139,8 @@ static inline int ClampInt(int v, int lo, int hi)
 struct OverlayThreadConfigSnapshot
 {
     std::vector<std::string> buttonOpenOverlay;
+    std::vector<std::string> buttonRestoreOverlay;
+    std::vector<std::string> buttonEmergencyStop;
     std::vector<std::string> buttonExit;
     bool excludeFromCapture = true;
 };
@@ -148,6 +150,8 @@ static OverlayThreadConfigSnapshot SnapshotOverlayThreadConfig()
     std::lock_guard<std::mutex> lock(configMutex);
     OverlayThreadConfigSnapshot snapshot;
     snapshot.buttonOpenOverlay = config.button_open_overlay;
+    snapshot.buttonRestoreOverlay = config.button_restore_overlay;
+    snapshot.buttonEmergencyStop = config.button_emergency_stop;
     snapshot.buttonExit = config.button_exit;
     snapshot.excludeFromCapture = config.overlay_exclude_from_capture;
     return snapshot;
@@ -426,15 +430,18 @@ static void DrawTopNavigation()
     ImVec2 panelSize = ImGui::CalcTextSize(panel);
     draw->AddText(ImVec2(textX, window.y + (titleHeight - panelSize.y) * 0.5f), text, panel);
     textX += panelSize.x + 10.0f * scale;
-    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.17");
-    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.17");
+    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.18");
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.18");
 
-    // Small green "loaded" status at the right of the title line.
-    const char* loaded = SunZh::Zh("● Loaded");
+    // Small status at the right of the title line. Emergency stop (F9) and
+    // the pause hotkey both make the paused state obvious.
+    const bool paused = detectionBuffer.isPaused();
+    const char* loaded = SunZh::Zh(paused ? "● Paused" : "● Loaded");
     ImVec2 loadedSize = ImGui::CalcTextSize(loaded);
     const float loadedX = window.x + width - OverlayWindowControls::Width - loadedSize.x - 22.0f * scale;
     if (loadedX > textX + versionSize.x + 12.0f * scale)
-        draw->AddText(ImVec2(loadedX, window.y + (titleHeight - loadedSize.y) * 0.5f), IM_COL32(122, 200, 91, 255), loaded);
+        draw->AddText(ImVec2(loadedX, window.y + (titleHeight - loadedSize.y) * 0.5f),
+            paused ? IM_COL32(244, 166, 74, 255) : IM_COL32(122, 200, 91, 255), loaded);
 
     draw->AddLine(ImVec2(window.x + 8.0f * scale, window.y + titleHeight), ImVec2(window.x + width - 8.0f * scale, window.y + titleHeight), IM_COL32(110, 88, 49, 150), 1.0f);
 
@@ -989,6 +996,56 @@ static void ApplyPendingWindowAction()
     const auto action = g_windowAction; g_windowAction = WindowAction::None;
     if(action==WindowAction::Show){SetOverlayVisible(true);return;}
     if (action == WindowAction::Hide) { SetOverlayVisible(false); return; }
+    if (action == WindowAction::Recover)
+    {
+        // F10 recovery: undo every UI-only reason the console could be missing
+        // (hidden from capture, nearly transparent, scaled too large, moved
+        // off-screen, maximized/fullscreen) and bring it back to the front.
+        NodeEditor_EndInteraction(true);
+        {
+            std::lock_guard<std::mutex> lock(configMutex);
+            config.overlay_exclude_from_capture = false;
+            config.overlay_opacity = 255;
+            config.overlay_ui_scale = 1.0f;
+        }
+        Overlay_SetOpacity(255);
+        Overlay_SetDisplayAffinity(g_hwnd, false);
+        g_activeOverlayTab = 0;
+        int recoveredWidth = BASE_OVERLAY_WIDTH;
+        int recoveredHeight = BASE_OVERLAY_HEIGHT;
+        if (g_hwnd)
+        {
+            RECT current{};
+            if (::GetWindowRect(g_hwnd, &current))
+            {
+                g_windowPresentation.setMode(OverlayWindowGeometry::Mode::Windowed, GeometryRect(current));
+                const auto work = GeometryRect(GetOverlayWorkArea(g_hwnd));
+                const auto centered = OverlayWindowGeometry::fit(
+                    {0, 0, BASE_OVERLAY_WIDTH, BASE_OVERLAY_HEIGHT}, work,
+                    GetDpiForWindowSafe(g_hwnd), true);
+                g_windowPresentation.restored = centered;
+                recoveredWidth = centered.width;
+                recoveredHeight = centered.height;
+            }
+            g_autoResizeEnabled = false;
+            ApplyOverlayPresentation(g_hwnd);
+            overlayWidth = recoveredWidth;
+            overlayHeight = recoveredHeight;
+            StoreOverlayWindowGeometry(g_hwnd, true);
+            if (!g_overlayVisible)
+            {
+                SetOverlayVisible(true);
+            }
+            else
+            {
+                ::ShowWindow(g_hwnd, SW_RESTORE);
+                ::SetForegroundWindow(g_hwnd);
+            }
+        }
+        OverlayConfig_MarkDirty();
+        if (!g_overlayPreview) OverlayConfig_SaveNow();
+        return;
+    }
     RECT current{};
     if (action == WindowAction::None || !g_hwnd || !::GetWindowRect(g_hwnd, &current)) return;
     NodeEditor_EndInteraction(true);
@@ -1905,6 +1962,8 @@ void OverlayThread()
     OverlayThreadConfigSnapshot overlayCfg = SnapshotOverlayThreadConfig();
     bool lastExcludeFromCapture = overlayCfg.excludeFromCapture;
     bool overlayHotkeyWasDown = false;
+    bool restoreHotkeyWasDown = false;
+    bool emergencyHotkeyWasDown = false;
     Overlay_SetDisplayAffinity(g_hwnd, lastExcludeFromCapture);
 
     while (!shouldExit)
@@ -1948,9 +2007,53 @@ void OverlayThread()
         const bool overlayHotkeyDown = isAnyKeyPressedWin32Only(overlayCfg.buttonOpenOverlay);
         if (overlayHotkeyDown && !overlayHotkeyWasDown)
         {
-            SetOverlayVisible(!g_overlayVisible);
+            if (!g_overlayVisible)
+            {
+                // Safety: F12 opening a console that was hidden from screen
+                // capture must make it visible again, otherwise reopening
+                // looks like "the console disappeared".
+                bool repaired = false;
+                {
+                    std::lock_guard<std::mutex> lock(configMutex);
+                    if (config.overlay_exclude_from_capture || config.overlay_opacity < 255)
+                    {
+                        config.overlay_exclude_from_capture = false;
+                        config.overlay_opacity = 255;
+                        repaired = true;
+                    }
+                }
+                if (repaired)
+                {
+                    lastExcludeFromCapture = false;
+                    Overlay_SetDisplayAffinity(g_hwnd, false);
+                    Overlay_SetOpacity(255);
+                    OverlayConfig_MarkDirty();
+                }
+                SetOverlayVisible(true);
+            }
+            else
+            {
+                SetOverlayVisible(false);
+            }
         }
         overlayHotkeyWasDown = overlayHotkeyDown;
+
+        // F10 recovery and F9 emergency stop are polled in this thread even
+        // while the console is hidden, so they remain available when the UI
+        // was hidden from capture or moved off-screen.
+        const bool restoreHotkeyDown = isAnyKeyPressedWin32Only(overlayCfg.buttonRestoreOverlay);
+        if (restoreHotkeyDown && !restoreHotkeyWasDown)
+            Overlay_RecoverConsole();
+        restoreHotkeyWasDown = restoreHotkeyDown;
+
+        const bool emergencyHotkeyDown = isAnyKeyPressedWin32Only(overlayCfg.buttonEmergencyStop);
+        if (emergencyHotkeyDown && !emergencyHotkeyWasDown)
+        {
+            detectionBuffer.setPaused(true);
+            Overlay_RecoverConsole();
+        }
+        emergencyHotkeyWasDown = emergencyHotkeyDown;
+
         editorInputCaptured.store(g_overlayVisible&&OverlayOwnsForegroundInput());
 
         if (!g_overlayVisible)
@@ -2000,6 +2103,7 @@ OverlayWindowGeometry::Mode Overlay_GetWindowMode() { return g_windowPresentatio
 void Overlay_ToggleMaximized() { g_windowAction = WindowAction::Maximize; }
 void Overlay_ToggleFullscreen() { g_windowAction = WindowAction::Fullscreen; }
 void Overlay_Hide() { g_windowAction = WindowAction::Hide; }
+void Overlay_RecoverConsole() { g_windowAction = WindowAction::Recover; }
 AgentApplicationState Overlay_AgentState()
 {
     AgentApplicationState state;state.visible=g_overlayVisible;state.preview=g_overlayPreview;state.paused=detectionBuffer.isPaused();state.workflow=ActiveWorkflowId();

@@ -11,23 +11,23 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - name: Download prebuilt v0.18.17
+      - name: Download prebuilt v0.18.18
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.17-prebuilt-win64.zip'
+          $asset = 'pubg-assist-v0.18.18-prebuilt-win64.zip'
           $zip = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.17/$asset" -OutFile $zip
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.18/$asset" -OutFile $zip
           $dest = Join-Path $env:RUNNER_TEMP 'ui_preview'
           Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-          Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.17-prebuilt" | Select-Object Name,Length
+          Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.18-prebuilt" | Select-Object Name,Length
           Get-ChildItem C:\Windows\Fonts -Filter 'msyh*' -ErrorAction SilentlyContinue | Select-Object Name
 
       - name: Launch preview and capture window
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.17-prebuilt'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.18-prebuilt'
           $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -ArgumentList '--node-editor-preview' -WorkingDirectory $app -PassThru
@@ -120,6 +120,38 @@ jobs:
           $shownAfterF12 = [W]::IsWindowVisible($handle)
           Write-Host "F12_TOGGLE before=$visibleBefore hiddenAfterFirst=$hiddenAfterF12 shownAfterSecond=$shownAfterF12"
           if (-not $visibleBefore -or -not $hiddenAfterF12 -or -not $shownAfterF12) { throw 'F12 toggle verification failed' }
+          # F10 recovery: hide with F12, then F10 must bring the console back and recenter it.
+          [W]::keybd_event(0x7B, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
+          [W]::keybd_event(0x7B, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 700
+          $hiddenBeforeF10 = -not [W]::IsWindowVisible($handle)
+          [W]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
+          [W]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 700
+          $shownAfterF10 = [W]::IsWindowVisible($handle)
+          $r2 = New-Object W+RECT
+          [W]::GetWindowRect($handle, [ref]$r2) | Out-Null
+          $w2 = $r2.Right - $r2.Left; $h2 = $r2.Bottom - $r2.Top
+          Write-Host "F10_RECOVERY hiddenBefore=$hiddenBeforeF10 shownAfter=$shownAfterF10 rect=$($r2.Left),$($r2.Top) size=${w2}x${h2}"
+          if (-not $hiddenBeforeF10 -or -not $shownAfterF10) { throw 'F10 recovery verification failed' }
+          # F9 emergency stop: pauses output and brings up the console. Capture the paused header and safety UI.
+          [W]::keybd_event(0x78, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
+          [W]::keybd_event(0x78, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 900
+          $visibleAfterF9 = [W]::IsWindowVisible($handle)
+          Write-Host "F9_EMERGENCY visibleAfter=$visibleAfterF9"
+          if (-not $visibleAfterF9) { throw 'F9 emergency stop must keep the console visible' }
+          $bmp9 = New-Object System.Drawing.Bitmap $w2, $h2
+          $g9 = [System.Drawing.Graphics]::FromImage($bmp9)
+          $g9.CopyFromScreen($r2.Left, $r2.Top, 0, 0, (New-Object System.Drawing.Size $w2, $h2))
+          $g9.Dispose()
+          $shot9 = Join-Path $out 'after-f9.png'
+          $bmp9.Save($shot9, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp9.Dispose()
+          Write-Host "Saved $shot9"
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Write-Host '--- screenshot files ---'
           Get-ChildItem $out | Select-Object Name,Length
@@ -127,7 +159,7 @@ jobs:
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: ui-screenshot-v0.18.17
+          name: ui-screenshot-v0.18.18
           path: ${{ runner.temp }}/ui-shot
           if-no-files-found: error
           retention-days: 14

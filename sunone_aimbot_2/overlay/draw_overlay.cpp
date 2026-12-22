@@ -154,5 +154,7 @@ void draw_guide()
     GuideNote("4. Other problems: open the PowerShell window and send its error lines, or send a screenshot of this page.");
     GuideNote("Trigger buttons: change Aim trigger button, Recoil trigger - zoom/ADS button and Recoil trigger - fire button at the bottom of Basic Settings. For multi-key bindings use the Hotkeys tab.");
     GuideNote("Keys: F12 = open/close GUI, F2 = exit, F3 = pause aiming, F4 = reload graphs from disk.");
+    GuideNote("Safety keys: F10 restores the console (forces it visible in screen capture and recenters the window); F9 pauses all output and brings the console back. Rebind F9/F10 on the Hotkeys tab. Press F3 or Resume output to continue.");
+    GuideNote("Safety: Only output when PUBG is the foreground game is ON by default. If aiming stops while the game is in front, turn it off in Basic Settings > Safety.");
     GuideNote("Read-only help: this tab does not change your settings.");
 }

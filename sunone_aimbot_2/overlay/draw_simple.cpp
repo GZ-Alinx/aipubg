@@ -11,6 +11,7 @@
 
 #include "imgui/imgui.h"
 #include "config.h"
+#include "detection_buffer.h"
 #include "overlay/node_editor.h"
 #include "overlay/config_dirty.h"
 #include "overlay/ui_sections.h"
@@ -18,10 +19,12 @@
 #include "zh_cn.h"
 
 extern Config config;
+extern DetectionBuffer detectionBuffer;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
 void Overlay_SetOpacity(int opacity255);
 void Overlay_ApplyCaptureExclusion();
+void Overlay_RecoverConsole();
 
 namespace
 {
@@ -227,6 +230,12 @@ void draw_simple_settings()
         report(ok, message);
         if (ok) recoilDirty = false;
     }
+    float recoilHold = std::clamp(config.recoil_target_hold_sec, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("Recoil hold after target loss (seconds)", &recoilHold, 0.0f, 10.0f, "%.1f", "##value"))
+    {
+        config.recoil_target_hold_sec = recoilHold;
+        OverlayConfig_MarkDirty();
+    }
 
     SimpleSection("Recognition");
     if (!confidenceDirty) confidenceDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::FilterConfidence, "threshold", 0.90), 0.05, 0.95));
@@ -266,12 +275,36 @@ void draw_simple_settings()
         Overlay_SetOpacity(uiOpacity);
         OverlayConfig_MarkDirty();
     }
+    float uiScale = std::clamp(config.overlay_ui_scale, 0.85f, 1.35f);
+    if (OverlayUI::SliderFloatRow("UI scale", &uiScale, 0.85f, 1.35f, "%.2f", "##value"))
+    {
+        config.overlay_ui_scale = uiScale;
+        OverlayConfig_MarkDirty();
+    }
     bool visibleInCapture = !config.overlay_exclude_from_capture;
     if (OverlayUI::CheckboxRow("Show UI in screen capture / cloud desktop", &visibleInCapture))
     {
         config.overlay_exclude_from_capture = !visibleInCapture;
         Overlay_ApplyCaptureExclusion();
         OverlayConfig_MarkDirty();
+    }
+
+    SimpleSection("Safety");
+    bool foregroundOnly = config.safety_foreground_only;
+    if (OverlayUI::CheckboxRow("Only output when PUBG is the foreground game", &foregroundOnly))
+    {
+        config.safety_foreground_only = foregroundOnly;
+        OverlayConfig_MarkDirty();
+    }
+    if (OverlayUI::ButtonRow("Recover console", "Recover now (also recenter)", "##recover_console"))
+        Overlay_RecoverConsole();
+    const std::string recoveryKeys = config.joinStrings(config.button_restore_overlay, " + ");
+    ImGui::TextDisabled("%s: %s", SunZh::Zh("Console recovery key"), recoveryKeys.c_str());
+    if (detectionBuffer.isPaused())
+    {
+        ImGui::TextColored(ImVec4(1.0f, 0.58f, 0.36f, 1.0f), "%s", SunZh::Zh("Paused: aim/recoil output is off. Press F3 to resume."));
+        if (OverlayUI::ButtonRow("Paused", "Resume output", "##resume_output"))
+            detectionBuffer.setPaused(false);
     }
 
     SimpleSection("Auto shoot");

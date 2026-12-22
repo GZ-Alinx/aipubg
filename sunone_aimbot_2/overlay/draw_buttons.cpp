@@ -116,6 +116,8 @@ void draw_buttons()
         drawBindingRowsAndMarkDirty("Pause", config.button_pause);
         drawBindingRowsAndMarkDirty("Reload settings and graphs", config.button_reload_config);
         drawBindingRowsAndMarkDirty("Open Overlay", config.button_open_overlay);
+        drawBindingRowsAndMarkDirty("Restore console (force show)", config.button_restore_overlay);
+        drawBindingRowsAndMarkDirty("Emergency stop", config.button_emergency_stop);
 
         const auto row = OverlayUI::BeginSettingRow("Arrow tuning of active pages");
         if (ImGui::Checkbox("##value", &config.enable_arrows_settings))
