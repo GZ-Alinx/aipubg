@@ -9,14 +9,14 @@
 
 打开 **[Releases](https://github.com/GZ-Alinx/sunone2-pubg-cn/releases/latest)**，下载：
 
-**`pubg-assist-v0.18.22-prebuilt-win64.zip`（约 59MB）**
+**`pubg-assist-v0.18.22-prebuilt-win64.zip`（约 62MB）**
 
 1. 解压到任意路径，例如 `M:\pubg-v0.18.22-prebuilt`。
 2. 双击 `Start_AI.bat`（或 `ai.exe`）。
 3. 按 `Home` 打开菜单。
 
 已带 `ai.exe`、模型、OpenCV、DirectML/ONNX Runtime 和 VC 运行库。**不需要 Visual Studio / CMake / Ninja，也不用联网下载依赖。**
-SHA-256：`9c50bed689b1baf58e44f36db4926c3b6d3838a29924b34e8bb8ca51533ea5e0`
+SHA-256：`2e5d95c28704eb7bff9fa00a71355585e3d1a5b945722143048f309148560025`
 
 如果预编译包提示缺 DLL：
 
