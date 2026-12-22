@@ -98,6 +98,8 @@ bool HasRedZeroGlyph(const cv::Mat& bgra)
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
     cv::findContours(red, contours, hierarchy, cv::RETR_CCOMP, cv::CHAIN_APPROX_SIMPLE);
+    int redGlyphs = 0;
+    int redZeroGlyphs = 0;
     for (std::size_t i = 0; i < contours.size(); ++i)
     {
         if (hierarchy[i][3] != -1) continue; // outer contours only
@@ -108,6 +110,7 @@ bool HasRedZeroGlyph(const cv::Mat& bgra)
             continue;
         if (cv::contourArea(contours[i]) < bgra.rows * bgra.cols * 0.015)
             continue;
+        ++redGlyphs;
         // Zero has exactly one central hole. Six/nine also have a hole but off
         // centre; eight has two holes and will fail the single-hole check.
         int holes = 0;
@@ -124,13 +127,15 @@ bool HasRedZeroGlyph(const cv::Mat& bgra)
                 holeCenterY = m.m00 > 0 ? m.m01 / m.m00 : r.y;
             }
         }
-        if (holes != 1 || holeArea < r.width * r.height * 0.12)
-            continue;
-        if (holeCenterY < r.y + r.height * 0.34 || holeCenterY > r.y + r.height * 0.66)
-            continue;
-        return true;
+        if (holes == 1 && holeArea >= r.width * r.height * 0.12 &&
+            holeCenterY >= r.y + r.height * 0.34 && holeCenterY <= r.y + r.height * 0.66)
+            ++redZeroGlyphs;
     }
-    return false;
+    // Low-ammo counts can turn the whole number red/yellow. "10", "20", "30"
+    // and "40" contain a red zero glyph, which used to be mistaken for an empty
+    // magazine and silently cut all recoil compensation after 30 rounds of a
+    // 40-round extended mag. Only a SINGLE red glyph shaped like 0 means empty.
+    return redGlyphs == 1 && redZeroGlyphs == 1;
 }
 
 bool HasWhiteAmmoDigits(const cv::Mat& bgra)
@@ -199,8 +204,10 @@ bool CaptureAmmoHudState(bool& redZero, bool& normalDigits)
         cv::Mat bgra(roiH, roiW, CV_8UC4);
         if (::GetDIBits(memory, bitmap, 0, roiH, bgra.data, &info, DIB_RGB_COLORS) == roiH)
         {
-            redZero = HasRedZeroGlyph(bgra);
-            normalDigits = !redZero && HasWhiteAmmoDigits(bgra);
+            const bool whiteDigits = HasWhiteAmmoDigits(bgra);
+            const bool zeroOnly = HasRedZeroGlyph(bgra);
+            redZero = zeroOnly && !whiteDigits;
+            normalDigits = !redZero && whiteDigits;
             success = true;
         }
     }
@@ -598,6 +605,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
     bool inputWasCaptured = false;
     double recoilRemainder = 0.0;
     bool ammoHudEmpty = false;
+    bool ammoBlockedLogged = false;
     std::chrono::steady_clock::time_point lastTargetSeenAt{};
     std::chrono::steady_clock::time_point lastAmmoHudSample{};
     std::chrono::steady_clock::time_point lastForegroundCheck{};
@@ -1096,6 +1104,11 @@ void mouseThreadFunction(MouseThread& mouseThread)
         }
         else ammoHudEmpty = false;
         const bool ammoBlocked = ammoGuardEnabled && ammoHudEmpty;
+        if (ammoBlocked != ammoBlockedLogged)
+        {
+            ammoBlockedLogged = ammoBlocked;
+            std::cerr << "[AmmoGuard] " << (ammoBlocked ? "HUD empty -> aim/recoil paused" : "HUD ammo visible -> resumed") << "\n";
+        }
         const bool aimInsideDeadzone = actions.valid && actions.aim && aimDeadzonePx > 0 &&
             std::hypot(actions.aimPoint.x - context.center.x, actions.aimPoint.y - context.center.y) <= aimDeadzonePx;
 

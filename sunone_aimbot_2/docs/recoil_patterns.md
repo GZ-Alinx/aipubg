@@ -90,3 +90,19 @@ vsmScale    = 1 / 垂直灵敏度倍率
 - [Kava4 / PUBG-LOGITECH-NO-RECOIL](https://github.com/Kava4/PUBG-LOGITECH-NO-RECOIL)（MIT，Copyright (c) 2026 Kava）——仅用于未被 derecoil 实测覆盖的武器 seed；许可文本在 `third_party/Kava4-PUBG-LOGITECH-NO-RECOIL-LICENSE.txt`。
 - PUBG 灵敏度对数滑块与倍镜灵敏度的解释参考：[DOR — PUBG Sensitivity Test](https://clip.dor.gg/en/blog/pubg-sensitivity-range)（社区换算，不是 Krafton 官方公式）。
 - 使用压枪宏可能违反游戏用户协议，账号风险由使用者承担。
+
+## 2026-12-22 rev2：修复“只有前 30 发压枪”
+
+排查到两个原因，均已修复：
+
+1. **旧 Kava 数据尾部归零**：Kava4 的默认档位只有约 30 发有效段，后面是 `(0,0)` 尾部；之前直接照搬，40 发扩容弹匣后 10 发落在零段里，看起来就是“30 发后不压了”。
+   - 新版实测曲线覆盖到 40 发；并且 **全部 23 个 profile 都用持续段（sustain plateau）延长到 12 秒**：
+     - 实测曲线：取弹匣中段（30%–75% span）的平均每步 dy 作为持续段；
+     - Kava4 seed：用原 import 逻辑的平台中位数；
+   - 普通 30 发、扩容 40 发、M249/MG3 长弹链都落在 12 秒覆盖范围内，不再出现“30 发后停止/回零”。
+2. **空弹保护的红色数字误判**：之前 `HasRedZeroGlyph` 只要在底部弹药 HUD 找到任意带中孔的红色数字（0/6/9/8）就认为“空弹”。低弹量时整个弹量数字会变红，例如 40 发扩容弹匣打到剩 10 发时红色“10”里的“0”被误判为空弹 → `ammoBlocked` 直接停掉压枪，正好是打完前 30 发。
+   - 现在要求：**红色数字轮廓只有 1 个、形状确实是 0、且没有白色数字** 才判定空弹；“10/20/30/40”等多位数字不会被当成空弹。
+   - 空弹保护状态切换会在控制台打印 `[AmmoGuard] HUD empty -> aim/recoil paused` / `resumed`，便于确认。
+   - 如果仍遇到误停，可在「基本设置 → 空弹保护」临时关闭开关；关闭后请自己注意停火/换弹，避免空枪继续下拉。
+
+验证：重新生成 profile（23 个，全部 12000ms 时长，含 12 measured + 11 seed）；Windows 构建与 CTest 见下一次构建结果。
