@@ -2227,7 +2227,8 @@ static void DrawDjjLoginGateScreen()
         for (int i = 0; i < 5; ++i)
         {
             draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.0f), ImVec2(kx, y + S(16.0f) + i * S(30.0f)), OverlayTheme::Muted, SunZh::Zh(keys[i]));
-            draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()), S(12.0f), ImVec2(vx, y + S(15.0f) + i * S(31.0f)), i == 1 ? OverlayTheme::Accent : OverlayTheme::Text, vals[i].c_str());
+            ImFont* valueFont = (i == 0 || i == 2) ? (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()) : (OverlayFonts::Mono ? OverlayFonts::Mono : (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()));
+            draw->AddText(valueFont, S(12.0f), ImVec2(vx, y + S(15.0f) + i * S(31.0f)), i == 1 ? OverlayTheme::Accent : OverlayTheme::Text, vals[i].c_str());
         }
         y += S(204.0f);
         if (primaryAt("Start training", y, formW, OverlayUI::Glyph::ChevronRight))
@@ -2260,7 +2261,7 @@ static void DrawDjjLoginGateScreen()
 
     if (auth.phase == DjjAuth::State::Phase::Unauthenticated)
     {
-        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : (OverlayFonts::Bold ? OverlayFonts::Bold : ImGui::GetFont()), S(10.0f), ImVec2(formX, y), OverlayTheme::Accent, SunZh::Zh("DJJ Training Platform Title"));
+        draw->AddText(OverlayFonts::Bold ? OverlayFonts::Bold : (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()), S(10.5f), ImVec2(formX, y), OverlayTheme::Accent, SunZh::Zh("DJJ Training Platform Title"));
         y += S(16.0f);
         draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh("Sign in to DJJ"));
         y += S(38.0f);

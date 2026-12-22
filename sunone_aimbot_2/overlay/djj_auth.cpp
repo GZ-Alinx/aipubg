@@ -31,6 +31,9 @@
 #ifndef DJJ_API_BASE_URL
 #define DJJ_API_BASE_URL "https://djj.lingwsec.com"
 #endif
+#ifndef DJJ_API_FALLBACK_URL
+#define DJJ_API_FALLBACK_URL "https://djj-license.itadminlx.workers.dev"
+#endif
 
 namespace DjjAuth
 {
@@ -192,10 +195,9 @@ void SaveSession(const std::string& token)
 
 struct HttpResult { int status = 0; std::string body; std::string error; };
 
-HttpResult HttpRequest(const std::string& method, const std::string& path, const std::string& body, const std::string& token, const std::string& deviceId)
+HttpResult HttpRequestTo(const std::string& base, const std::string& method, const std::string& path, const std::string& body, const std::string& token, const std::string& deviceId)
 {
     HttpResult result;
-    const std::string base = DJJ_API_BASE_URL;
     const std::wstring wbase = Widen(base);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof(parts);
@@ -250,6 +252,17 @@ HttpResult HttpRequest(const std::string& method, const std::string& path, const
     }
     WinHttpCloseHandle(request); WinHttpCloseHandle(connect); WinHttpCloseHandle(session);
     return result;
+}
+
+HttpResult HttpRequest(const std::string& method, const std::string& path, const std::string& body, const std::string& token, const std::string& deviceId)
+{
+    // Prefer the custom domain; fall back to the workers.dev alias only when
+    // the network request never reached an origin (e.g. a DNS hiccup).
+    HttpResult primary = HttpRequestTo(DJJ_API_BASE_URL, method, path, body, token, deviceId);
+    if (primary.status != 0) return primary;
+    HttpResult fallback = HttpRequestTo(DJJ_API_FALLBACK_URL, method, path, body, token, deviceId);
+    if (fallback.status != 0) return fallback;
+    return primary;
 }
 
 bool ParseApiError(const HttpResult& http, std::string& error, std::string* code = nullptr)

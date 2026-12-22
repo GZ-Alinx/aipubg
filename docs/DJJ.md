@@ -15,7 +15,7 @@
 4. 只有通过门禁后，主程序才启动采集/推理/鼠标/键盘工作线程。运行中每 5 分钟向 `/api/auth/session` 复核；失权后鼠标与游戏内悬浮输出立即停止，界面回到门禁。
 5. 基础反调试（`IsDebuggerPresent` / `CheckRemoteDebuggerPresent`）会让调试环境下的授权检查返回未授权。该层不是绝对防护。
 
-授权服务端：`https://djj.lingwsec.com`（Cloudflare Workers + D1；管理后台 `/admin`）。
+授权服务端：`https://djj.lingwsec.com`（Cloudflare Workers + D1；管理后台 `/admin`）。客户端网络层在该域名无法解析/未连通时会自动回退到备用 `https://djj-license.itadminlx.workers.dev`（同一 Worker）。
 客户端常量：`overlay/djj_auth.cpp` 的 `DJJ_API_BASE_URL`。绑定自定义域名后改这一处重新构建即可。
 
 ## 截图/UI 预览参数
