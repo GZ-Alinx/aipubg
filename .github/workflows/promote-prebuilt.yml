@@ -1,0 +1,41 @@
+name: Promote prebuilt artifact to release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'windows-prebuild run id containing pubg-assist-v0.18.23-prebuilt-win64'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pubg-assist-v0.18.23-prebuilt-win64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: GZ-Alinx/sunone2-pubg-cn
+          path: out
+
+      - name: Repack with top-level folder and publish to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -lh out
+          mkdir -p repack/pubg-assist-v0.18.23-prebuilt
+          unzip -q out/pubg-assist-v0.18.23-prebuilt-win64.zip -d repack/pubg-assist-v0.18.23-prebuilt
+          cd repack
+          zip -qr -6 ../pubg-assist-v0.18.23-prebuilt-win64.zip pubg-assist-v0.18.23-prebuilt
+          cd ..
+          unzip -l pubg-assist-v0.18.23-prebuilt-win64.zip | head -10
+          gh release upload v0.18.23 pubg-assist-v0.18.23-prebuilt-win64.zip --repo GZ-Alinx/sunone2-pubg-cn --clobber
+          gh release view v0.18.23 --repo GZ-Alinx/sunone2-pubg-cn --json assets --jq '.assets[]|[.name,.size,.updatedAt]|@tsv'
