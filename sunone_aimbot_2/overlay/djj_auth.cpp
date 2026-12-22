@@ -29,7 +29,7 @@
 #pragma comment(lib, "crypt32.lib")
 
 #ifndef DJJ_API_BASE_URL
-#define DJJ_API_BASE_URL "https://djj-license.workers.dev"
+#define DJJ_API_BASE_URL "https://djj-license.itadminlx.workers.dev"
 #endif
 
 namespace DjjAuth
@@ -390,7 +390,26 @@ void SetBypass(bool enabled)
 }
 State& Get() { return g_state; }
 bool NeedsGate() { return !g_bypass && g_state.phase != State::Phase::Licensed; }
-bool IsLicensed() { if (g_bypass) return true; if (!g_initialized && !g_previewLogin) return true; return g_state.phase == State::Phase::Licensed; }
+bool IsLicensed()
+{
+    if (g_bypass) return true;
+    if (!g_initialized && !g_previewLogin) return true; // headless unit tests do not start the UI gate
+    // Baseline anti-debug / anti-dump deterrent. This is deliberately only one
+    // layer: it raises the cost of casual patching and is not a guarantee
+    // against a determined reverse engineer. A commercial protector is needed
+    // for stronger client protection.
+    static auto lastProbe = std::chrono::steady_clock::time_point{};
+    static bool debuggerSeen = false;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastProbe > std::chrono::seconds(1))
+    {
+        lastProbe = now;
+        BOOL remote = FALSE;
+        debuggerSeen = ::IsDebuggerPresent() != FALSE || (::CheckRemoteDebuggerPresent(::GetCurrentProcess(), &remote) && remote != FALSE);
+    }
+    if (debuggerSeen) return false;
+    return g_state.phase == State::Phase::Licensed;
+}
 void ClearError() { g_state.lastError.clear(); }
 void ClearReceipt() { g_state.hasReceipt = false; g_state.lastReceipt = {}; }
 void RequestExit() { g_exitRequested = true; }
