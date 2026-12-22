@@ -11,12 +11,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Download offline kit v0.18.20
+      - name: Download offline kit v0.18.21
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.20-scope-auto-4x-offline-full.zip'
-          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.20/$asset"
+          $asset = 'pubg-assist-v0.18.21-validation-offline-full.zip'
+          $url = "https://github.com/${{ github.repository }}/releases/download/v0.18.21/$asset"
           $zip = Join-Path $env:RUNNER_TEMP $asset
           Invoke-WebRequest -Uri $url -OutFile $zip
           $kit = Join-Path $env:RUNNER_TEMP 'kit'
@@ -69,7 +69,7 @@ jobs:
           '@ | Set-Content -Path (Join-Path $rel 'Start_AI.bat') -Encoding ascii
 
           $readme = @'
-          PUBG 中文简化版 v0.18.20 预编译运行包
+          PUBG 中文简化版 v0.18.21 预编译运行包
 
           1. 解压整个文件夹到任意路径。
           2. 双击 Start_AI.bat（或 ai.exe）。
@@ -90,14 +90,14 @@ jobs:
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item (Join-Path $rel '*') $stage -Recurse -Force
           Get-ChildItem $stage | Select-Object Name, Length
-          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.20-prebuilt-win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'pubg-assist-v0.18.21-prebuilt-win64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -CompressionLevel Optimal
           Get-Item $out | Select-Object FullName, Length
 
       - name: Upload prebuilt package
         uses: actions/upload-artifact@v4
         with:
-          name: pubg-assist-v0.18.20-prebuilt-win64
-          path: ${{ runner.temp }}/pubg-assist-v0.18.20-prebuilt-win64.zip
+          name: pubg-assist-v0.18.21-prebuilt-win64
+          path: ${{ runner.temp }}/pubg-assist-v0.18.21-prebuilt-win64.zip
           if-no-files-found: error
           retention-days: 30

@@ -178,3 +178,10 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Only a high-confidence 4x result (>=0.90 softmax and >=0.20 margin, two consecutive samples) overrides scope_profile; it never writes the manual setting. Releasing ADS or low confidence falls back to the manual profile.
 - 3x auto was intentionally NOT enabled: cross-video tests showed 3x/6x/hip overlap. Inventory-icon recognition (old templates vs 2026 icons) and compass/FOV (no magnification signal) were evaluated and not landed. See docs/scope_auto_4x.md.
 - New config: scope_auto_4x_enabled (default true), scope_auto_4x_confidence (default 0.90). Tests reset flag false.
+
+
+## v0.18.21 real-video validation retraining
+- Downloaded/validated actual YouTube 4x/3x/6x/8x/2x/1x footage (URLs and durations in docs/scope_validation_real_sources.md).
+- Retrained scope_auto_4x.onnx with actual M416 4x long video, snow-map 4x, Beryl 3x scoped frames and real 8x/2x/red-dot/holo negatives.
+- External holdout M416 4x high-confidence recall 1/28 -> 23/28; 8x clip high-confidence false 3x 42/124 -> 0/124; 4x high-confidence false positives remain 0 on 8x/2x/1x/6x test sets. 3x auto still disabled (mixed videos still confuse). Heavy-overlay guides and some snow scenes still miss.
+- No runtime/config/UI changes; same 0.78MB model, 5Hz ADS-only, 90% threshold, manual fallback.
