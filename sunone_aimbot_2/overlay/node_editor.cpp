@@ -5197,6 +5197,24 @@ std::string cleanWorkflowName(std::string name)
     return name.substr(begin,name.find_last_not_of(" \t\r\n")-begin+1);
 }
 }
+bool NodeEditor_ExportWorkspaceText(std::string& data, std::string& error)
+{
+    NodeEditor_EndInteraction(true);
+    return NodeGraph::serialize(service().workspace(), data, error);
+}
+bool NodeEditor_ImportWorkspaceText(const std::string& data, std::string& error)
+{
+    Workspace imported;
+    if (!deserialize(data, imported, error)) return false;
+    const bool legacyLayout = imported.sourceVersion < 10;
+    migrateLegacySettings(imported, config);
+    for (auto& graph : imported.graphs) normalizeLayout(graph, legacyLayout);
+    if (!validate(imported, error)) return false;
+    if (!commitWorkflowEdit(std::move(imported), error)) return false;
+    editor.loadFailed=false; editor.loadError.clear(); editor.activeGraph=-1;
+    for(int i=0;i<static_cast<int>(MaxGraphs);++i){editor.fit[i]=editor.autoFit[i]=true;editor.selectedGroup[i]=0;clearSelection(i);}
+    return true;
+}
 void NodeEditor_RequestReload(const std::string& applicationWarning)
 {
     std::lock_guard<std::mutex> lock(pendingGraphMutex);

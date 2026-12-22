@@ -5,9 +5,12 @@
 #define _WINSOCKAPI_
 #include <winsock2.h>
 #include <Windows.h>
+#include <commdlg.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -24,13 +27,13 @@ extern Config config;
 extern DetectionBuffer detectionBuffer;
 extern std::atomic<int> g_weapon_class_detected;
 extern std::atomic<int> g_weapon_confidence_pct;
-extern std::atomic<int> g_scope_auto_4x_active;
-extern std::atomic<int> g_scope_auto_confidence_pct;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
+extern HWND g_hwnd;
 void Overlay_SetOpacity(int opacity255);
 void Overlay_ApplyCaptureExclusion();
 void Overlay_RecoverConsole();
+void Overlay_ApplicationSettingsChanged(const Config& before);
 
 namespace
 {
@@ -69,6 +72,179 @@ void SimpleSection(const char* text)
     ImGui::PopStyleColor();
 }
 
+
+// One portable profile bundles config.ini (all scalar application settings)
+// and node_graphs.ini (aim/recoil/detection graph tuning). Both are needed:
+// e.g. aim speed / lookahead / recoil strength live in the node graph.
+constexpr const char* kProfileConfigBegin = "<PUBG_ASSIST_CONFIG_BEGIN>";
+constexpr const char* kProfileConfigEnd = "<PUBG_ASSIST_CONFIG_END>";
+constexpr const char* kProfileGraphBegin = "<PUBG_ASSIST_GRAPH_BEGIN>";
+constexpr const char* kProfileGraphEnd = "<PUBG_ASSIST_GRAPH_END>";
+
+std::string NormalizeProfileText(std::string text)
+{
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
+        text.erase(0, 3);
+    return text;
+}
+
+bool ExtractProfileBlock(const std::string& data, const char* begin, const char* end, std::string& out)
+{
+    const std::string beginMarker(begin), endMarker(end);
+    const size_t b = data.find(beginMarker);
+    if (b == std::string::npos) return false;
+    size_t start = b + beginMarker.size();
+    while (start < data.size() && (data[start] == '\n' || data[start] == ' ' || data[start] == '\t')) ++start;
+    const size_t e = data.find(endMarker, start);
+    if (e == std::string::npos) return false;
+    size_t finish = e;
+    while (finish > start && (data[finish - 1] == '\n' || data[finish - 1] == ' ' || data[finish - 1] == '\t')) --finish;
+    out = data.substr(start, finish - start);
+    return !out.empty();
+}
+
+bool ExportConfigProfile(std::string& message)
+{
+    wchar_t filename[32768] = L"pubg_assist_stable_profile.pubgprofile";
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = g_hwnd;
+    dialog.lpstrFile = filename;
+    dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
+    dialog.lpstrFilter = L"PUBG Assist config profile (*.pubgprofile)\0*.pubgprofile\0Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0";
+    dialog.lpstrDefExt = L"pubgprofile";
+    dialog.lpstrTitle = L"Export PUBG-ASSIST config";
+    dialog.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
+    if (!GetSaveFileNameW(&dialog))
+    {
+        if (CommDlgExtendedError()) message = SunZh::Zh("Could not open the file picker.");
+        return false;
+    }
+    std::string graphText, graphError;
+    if (!NodeEditor_ExportWorkspaceText(graphText, graphError))
+    {
+        message = SunZh::Zh("Could not read current node graph: ") + graphError;
+        return false;
+    }
+    const std::filesystem::path tempConfig = L".pubg_assist_profile_config.tmp";
+    if (!config.saveConfig(tempConfig.string()))
+    {
+        message = SunZh::Zh("Could not serialize current config.");
+        return false;
+    }
+    std::ifstream configFile(tempConfig, std::ios::binary);
+    if (!configFile)
+    {
+        std::error_code ec; std::filesystem::remove(tempConfig, ec);
+        message = SunZh::Zh("Could not read exported config.");
+        return false;
+    }
+    std::string configText((std::istreambuf_iterator<char>(configFile)), std::istreambuf_iterator<char>());
+    configFile.close();
+    { std::error_code ec; std::filesystem::remove(tempConfig, ec); }
+    configText = NormalizeProfileText(std::move(configText));
+    graphText = NormalizeProfileText(std::move(graphText));
+    std::string profile = "# PUBG-ASSIST CONFIG PROFILE v1\n"
+        "# This file contains config.ini settings and node graph parameters.\n"
+        + std::string(kProfileConfigBegin) + "\n" + configText + "\n" + kProfileConfigEnd + "\n"
+        + std::string(kProfileGraphBegin) + "\n" + graphText + "\n" + kProfileGraphEnd + "\n";
+    std::ofstream output(std::filesystem::path(filename), std::ios::binary | std::ios::trunc);
+    if (!output || !output.write(profile.data(), static_cast<std::streamsize>(profile.size())))
+    {
+        message = SunZh::Zh("Could not write the selected profile file.");
+        return false;
+    }
+    message.clear();
+    return true;
+}
+
+bool ImportConfigProfile(std::string& message)
+{
+    wchar_t filename[32768] = L"";
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = g_hwnd;
+    dialog.lpstrFile = filename;
+    dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
+    dialog.lpstrFilter = L"PUBG Assist config profile (*.pubgprofile)\0*.pubgprofile\0Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0";
+    dialog.lpstrTitle = L"Import PUBG-ASSIST config";
+    dialog.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
+    if (!GetOpenFileNameW(&dialog))
+    {
+        if (CommDlgExtendedError()) message = SunZh::Zh("Could not open the file picker.");
+        return false;
+    }
+    std::ifstream input(std::filesystem::path(filename), std::ios::binary | std::ios::ate);
+    if (!input || input.tellg() < 0 || input.tellg() > static_cast<std::streamoff>(16 * 1024 * 1024))
+    {
+        message = SunZh::Zh("Could not read the selected profile file.");
+        return false;
+    }
+    std::string data(static_cast<size_t>(input.tellg()), '\0');
+    input.seekg(0);
+    if (!data.empty() && !input.read(data.data(), static_cast<std::streamsize>(data.size())))
+    {
+        message = SunZh::Zh("Could not read the selected profile file.");
+        return false;
+    }
+    data = NormalizeProfileText(std::move(data));
+    std::string configText, graphText;
+    if (!ExtractProfileBlock(data, kProfileConfigBegin, kProfileConfigEnd, configText) ||
+        !ExtractProfileBlock(data, kProfileGraphBegin, kProfileGraphEnd, graphText))
+    {
+        message = SunZh::Zh("Not a valid PUBG-ASSIST config profile.");
+        return false;
+    }
+    const std::filesystem::path tempConfig = L".pubg_assist_profile_import.tmp";
+    {
+        std::ofstream out(tempConfig, std::ios::binary | std::ios::trunc);
+        if (!out || !out.write(configText.data(), static_cast<std::streamsize>(configText.size())))
+        {
+            message = SunZh::Zh("Could not stage the configuration for import.");
+            return false;
+        }
+    }
+    Config candidate = config;
+    const bool configOk = candidate.loadConfig(tempConfig.string());
+    { std::error_code ec; std::filesystem::remove(tempConfig, ec); }
+    if (!configOk)
+    {
+        message = SunZh::Zh("Could not load configuration from this profile.");
+        return false;
+    }
+    // Best-effort backup of the two files that a restore can overwrite.
+    std::error_code backupError;
+    if (std::filesystem::is_regular_file("config.ini", backupError))
+        std::filesystem::copy_file("config.ini", "config.before_import.ini", std::filesystem::copy_options::overwrite_existing, backupError);
+    if (std::filesystem::is_regular_file("node_graphs.ini", backupError))
+        std::filesystem::copy_file("node_graphs.ini", "node_graphs.before_import.ini", std::filesystem::copy_options::overwrite_existing, backupError);
+
+    std::string graphError;
+    if (!NodeEditor_ImportWorkspaceText(graphText, graphError))
+    {
+        message = SunZh::Zh("Could not import the node graph from this profile: ") + graphError;
+        return false;
+    }
+    const Config before = config;
+    const std::string originalConfigPath = before.getConfigPath();
+    config = candidate;
+    config.setConfigPath(originalConfigPath);
+    Overlay_ApplicationSettingsChanged(before);
+    Overlay_ApplyCaptureExclusion();
+    std::string saveError;
+    const bool graphSaved = NodeEditor_SaveNow(saveError);
+    const bool configSaved = OverlayConfig_SaveNow();
+    if (!graphSaved || !configSaved)
+    {
+        message = SunZh::Zh("Config imported but could not be saved. Check files are not read-only and press Apply & Save.");
+        return false;
+    }
+    message.clear();
+    return true;
+}
+
 }
 
 void draw_simple_settings()
@@ -76,12 +252,13 @@ void draw_simple_settings()
     const auto workspace = NodeGraph::service().workspace();
     const auto kind = [](NodeGraph::NodeKind value) { return static_cast<int>(value); };
     static std::string error;
+    static std::string profileMessage;
     static double savedAt = -100.0;
     static bool speedDirty=false,missedDirty=false,lookaheadDirty=false,recoilDirty=false,confidenceDirty=false;
     static bool bodyOffsetDirty=false,headOffsetDirty=false;
-    static float speedDraft=0.02f,lookaheadDraft=0.02f,recoilDraft=1.0f,confidenceDraft=0.90f;
-    static float bodyOffsetDraft=0.15f,headOffsetDraft=0.05f;
-    static int missedDraft=2;
+    static float speedDraft=0.03f,lookaheadDraft=0.01f,recoilDraft=1.4f,confidenceDraft=0.90f;
+    static float bodyOffsetDraft=0.27f,headOffsetDraft=0.27f;
+    static int missedDraft=7;
     static auto seenRevision = NodeGraph::service().revision();
     if (NodeGraph::service().revision() != seenRevision)
     {
@@ -164,7 +341,7 @@ void draw_simple_settings()
         report(ok, message);
     }
 
-    if (!speedDirty) speedDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::SpeedCurve, "max_speed", 0.02), 0.01, 0.5));
+    if (!speedDirty) speedDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::SpeedCurve, "max_speed", 0.03), 0.01, 0.5));
     bool speedFinished = false;
     const bool speedChanged = OverlayUI::SliderFloatRow("Aim speed (per-frame correction ratio)", &speedDraft, 0.01f, 0.5f, "%.2f", "##value", &speedFinished);
     if (speedChanged) speedDirty = true;
@@ -225,7 +402,7 @@ void draw_simple_settings()
         report(NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, lockTarget ? 1.0 : 0.0, message), message);
     }
 
-    if (!missedDirty) missedDraft = static_cast<int>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TrackDetections, "max_missed_frames", 2), 1.0, 30.0));
+    if (!missedDirty) missedDraft = static_cast<int>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TrackDetections, "max_missed_frames", 7), 1.0, 30.0));
     bool missedFinished = false;
     const bool missedChanged = OverlayUI::SliderIntRow("Max missed frames", &missedDraft, 1, 30, "%d", "##value", &missedFinished);
     if (missedChanged) missedDirty = true;
@@ -237,7 +414,7 @@ void draw_simple_settings()
         if (ok) missedDirty = false;
     }
 
-    if (!lookaheadDirty) lookaheadDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::PredictionTime, "lookahead", 0.02), 0.0, 0.1));
+    if (!lookaheadDirty) lookaheadDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::PredictionTime, "lookahead", 0.01), 0.0, 0.1));
     bool lookaheadFinished = false;
     const bool lookaheadChanged = OverlayUI::SliderFloatRow("Prediction lookahead (seconds)", &lookaheadDraft, 0.0f, 0.1f, "%.2f", "##value", &lookaheadFinished);
     if (lookaheadChanged) lookaheadDirty = true;
@@ -263,7 +440,7 @@ void draw_simple_settings()
         std::string message;
         report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", recoilEnabled ? 1.0 : 0.0, message), message);
     }
-    if (!recoilDirty) recoilDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::RecoilStrength, "strength", 1.0), 0.0, 50.0));
+    if (!recoilDirty) recoilDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::RecoilStrength, "strength", 1.4), 0.0, 50.0));
     bool recoilFinished = false;
     const bool recoilChanged = OverlayUI::SliderFloatRow("Recoil strength", &recoilDraft, 0.0f, 50.0f, "%.1f", "##value", &recoilFinished);
     if (recoilChanged) recoilDirty = true;
@@ -319,32 +496,11 @@ void draw_simple_settings()
     }
     int scopeIndex = std::clamp(config.scope_profile, 1, 6) - 1;
     const char* scopeItems[] = {SunZh::Zh("1x (red dot/holo)"), "2x", "3x", "4x", "6x", "8x"};
-    if (OverlayUI::ComboRow("Scope profile (manual; 4x can auto)", &scopeIndex, scopeItems, 6))
+    if (OverlayUI::ComboRow("Scope profile (match the scope in use)", &scopeIndex, scopeItems, 6))
     {
         config.scope_profile = scopeIndex + 1;
         OverlayConfig_MarkDirty();
     }
-    bool scopeAuto4x = config.scope_auto_4x_enabled;
-    if (OverlayUI::CheckboxRow("Auto-detect 4x scope during ADS", &scopeAuto4x))
-    {
-        config.scope_auto_4x_enabled = scopeAuto4x;
-        OverlayConfig_MarkDirty();
-    }
-    int scopeConfidencePct = static_cast<int>(std::lround(std::clamp(config.scope_auto_4x_confidence, 0.5f, 0.999f) * 100.0f));
-    if (OverlayUI::SliderIntRow("Scope auto confidence (%)", &scopeConfidencePct, 50, 99))
-    {
-        config.scope_auto_4x_confidence = static_cast<float>(scopeConfidencePct) / 100.0f;
-        OverlayConfig_MarkDirty();
-    }
-    if (!config.scope_auto_4x_enabled)
-        ImGui::TextDisabled("%s", SunZh::Zh("Scope auto: off"));
-    else if (g_scope_auto_4x_active.load())
-        ImGui::TextDisabled("%s (%d%%)", SunZh::Zh("Scope auto: 4x detected"), g_scope_auto_confidence_pct.load());
-    else if (g_scope_auto_confidence_pct.load() > 0)
-        ImGui::TextDisabled("%s (%d%%)", SunZh::Zh("Scope auto: waiting for 4x"), g_scope_auto_confidence_pct.load());
-    else
-        ImGui::TextDisabled("%s", SunZh::Zh("Scope auto: waiting for 4x"));
-    ImGui::TextDisabled("%s", SunZh::Zh("3x and other scopes use the manual Scope profile."));
     int confidencePct = static_cast<int>(std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f));
     if (OverlayUI::SliderIntRow("Weapon recognition confidence (%)", &confidencePct, 50, 100))
     {
@@ -511,26 +667,79 @@ void draw_simple_settings()
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.32f, 0.26f, 0.15f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.34f, 0.19f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.53f, 0.42f, 0.23f, 1.0f));
-    if (ImGui::Button(SunZh::Zh("Restore the working v0.18.4 PUBG baseline"), ImVec2(-1.0f, 0.0f)))
+    if (ImGui::Button(SunZh::Zh("Restore stable base parameters (screenshot baseline)"), ImVec2(-1.0f, 0.0f)))
     {
+        const Config before = config;
         std::string message;
-        bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", 0.02, "max_speed", 0.02, message);
+        bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", 0.03, "max_speed", 0.03, message);
         if (ok) ok = NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, 1.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 2.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.02, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 7.0, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.01, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", 1.0, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", 0.90, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", 1.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", 1.0, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", 1.4, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", 0.0, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoShootEnabled), "enabled", 0.0, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_a", config.class_player, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b", config.class_head, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b_enabled", 1.0, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b_enabled", 0.0, message);
         if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "class_id", config.class_head, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "enabled", 1.0, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "enabled", 0.0, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", 0.27, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", 0.27, message);
+        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", 0.0, message);
+        if (ok)
+        {
+            // Snapshot values from the 2026-12-22 stable setup. The node graph
+            // is set above; keep the config mirror and runtime-only fields in sync.
+            config.disable_headshot = true;
+            config.body_y_offset = 0.27f;
+            config.head_y_offset = 0.27f;
+            config.auto_aim = false;
+            config.tracker_enabled = true;
+            config.ammo_guard_enabled = true;
+            config.safety_foreground_only = true;
+            config.minSpeedMultiplier = 0.03f;
+            config.maxSpeedMultiplier = 0.03f;
+            config.aim_deadzone_px = 8;
+            config.aim_speed_x_multiplier = 1.33f;
+            config.aim_speed_y_multiplier = 1.20f;
+            config.aim_speed_dmr_multiplier = 1.0f;
+            config.aim_speed_bolt_multiplier = 1.0f;
+            config.weapon_auto_recognize = true;
+            config.weapon_confidence_threshold = 0.90f;
+            config.weapon_profile = 0;
+            config.scope_profile = 1;
+            config.scope_recoil_2x = 1.69f;
+            config.scope_recoil_3x = 2.46f;
+            config.scope_recoil_4x = 3.27f;
+            config.scope_recoil_6x = 4.90f;
+            config.scope_recoil_8x = 6.50f;
+            config.weapon_recoil_dmr = 1.0f;
+            config.weapon_recoil_bolt = 1.0f;
+            config.predictionInterval = 0.01f;
+            config.kalman_enabled = true;
+            config.easynorecoil = true;
+            config.easynorecoilstrength = 1.4f;
+            config.recoil_target_hold_sec = 0.3f;
+            config.confidence_threshold = 0.90f;
+            config.auto_shoot = false;
+            config.game_overlay_enabled = false;
+            config.game_overlay_draw_boxes = false;
+            config.overlay_opacity = 255;
+            config.overlay_ui_scale = 1.0f;
+            config.overlay_exclude_from_capture = false;
+            config.button_targeting = {"RightMouseButton"};
+            config.button_zoom = {"RightMouseButton"};
+            config.button_shoot = {"LeftMouseButton"};
+            config.button_restore_overlay = {"F10"};
+            config.button_emergency_stop = {"F9"};
+            Overlay_ApplicationSettingsChanged(before);
+            Overlay_ApplyCaptureExclusion();
+        }
         report(ok, message);
-        if (ok) { speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false; }
+        if (ok) { speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=bodyOffsetDirty=headOffsetDirty=false; }
     }
     ImGui::PopStyleColor(3);
     ImGui::Spacing();
@@ -558,4 +767,36 @@ void draw_simple_settings()
     ImGui::PopStyleColor(3);
     if (ImGui::GetTime() - savedAt < 4.0)
         ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", SunZh::Zh("Saved. This configuration will be loaded at next launch."));
+    ImGui::Spacing();
+    const float halfWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (ImGui::Button(SunZh::Zh("Export config..."), ImVec2(halfWidth, 0.0f)))
+    {
+        std::string profileError;
+        if (ExportConfigProfile(profileError))
+        {
+            error.clear();
+            profileMessage = SunZh::Zh("Configuration exported to the selected file.");
+            savedAt = -100.0;
+        }
+        else if (!profileError.empty()) { error = profileError; profileMessage.clear(); }
+        else { error.clear(); profileMessage.clear(); }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(SunZh::Zh("Import config..."), ImVec2(halfWidth, 0.0f)))
+    {
+        std::string profileError;
+        if (ImportConfigProfile(profileError))
+        {
+            error.clear();
+            profileMessage = SunZh::Zh("Configuration imported and saved.");
+            savedAt = -100.0;
+            seenRevision = NodeGraph::service().revision();
+            speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=bodyOffsetDirty=headOffsetDirty=false;
+        }
+        else if (!profileError.empty()) { error = profileError; profileMessage.clear(); }
+        else { error.clear(); profileMessage.clear(); }
+    }
+    ImGui::TextDisabled("%s", SunZh::Zh("Profile includes config.ini + aim/recoil/detection/UI node settings."));
+    if (!profileMessage.empty())
+        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", profileMessage.c_str());
 }

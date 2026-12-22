@@ -70,9 +70,9 @@ bool Config::loadConfig(const std::string& filename)
         virtual_camera_heigth = 1080;
 
         // Target
-        disable_headshot = false;
-        body_y_offset = 0.15f;
-        head_y_offset = 0.05f;
+        disable_headshot = true;
+        body_y_offset = 0.27f;
+        head_y_offset = 0.27f;
         auto_aim = false;
         tracker_enabled = true;
         ammo_guard_enabled = true;
@@ -81,19 +81,17 @@ bool Config::loadConfig(const std::string& filename)
         // Mouse
         fovX = 106;
         fovY = 74;
-        minSpeedMultiplier = 0.02f;
-        maxSpeedMultiplier = 0.02f;
-        aim_deadzone_px = 2;
-        aim_speed_x_multiplier = 1.0f;
-        aim_speed_y_multiplier = 1.0f;
+        minSpeedMultiplier = 0.03f;
+        maxSpeedMultiplier = 0.03f;
+        aim_deadzone_px = 8;
+        aim_speed_x_multiplier = 1.33f;
+        aim_speed_y_multiplier = 1.20f;
         aim_speed_dmr_multiplier = 1.0f;
         aim_speed_bolt_multiplier = 1.0f;
         weapon_auto_recognize = true;
         weapon_confidence_threshold = 0.90f;
         weapon_profile = 0;
         scope_profile = 1;
-        scope_auto_4x_enabled = true;
-        scope_auto_4x_confidence = 0.90f;
         scope_recoil_2x = 1.69f;
         scope_recoil_3x = 2.46f;
         scope_recoil_4x = 3.27f;
@@ -102,7 +100,7 @@ bool Config::loadConfig(const std::string& filename)
         weapon_recoil_dmr = 1.0f;
         weapon_recoil_bolt = 1.0f;
 
-        predictionInterval = 0.02f;
+        predictionInterval = 0.01f;
         prediction_futurePositions = 20;
         draw_futurePositions = true;
         kalman_enabled = true;
@@ -122,8 +120,8 @@ bool Config::loadConfig(const std::string& filename)
         snapBoostFactor = 1.15f;
 
         easynorecoil = true;
-        easynorecoilstrength = 1.0f;
-        recoil_target_hold_sec = 3.0f;
+        easynorecoilstrength = 1.4f;
+        recoil_target_hold_sec = 0.3f;
         input_method = "WIN32";
 
         // Wind mouse
@@ -246,9 +244,9 @@ bool Config::loadConfig(const std::string& filename)
         depth_debug_overlay_enabled = false;
 
         // Game overlay
-        game_overlay_enabled = true;
+        game_overlay_enabled = false;
         game_overlay_max_fps = 0;
-        game_overlay_draw_boxes = true;
+        game_overlay_draw_boxes = false;
         game_overlay_compensate_latency = true;
         game_overlay_draw_future = true;
         game_overlay_draw_wind_tail = true;
@@ -418,9 +416,9 @@ bool Config::loadConfig(const std::string& filename)
     virtual_camera_heigth = get_long("virtual_camera_heigth", 1080);
 
     // Target
-    disable_headshot = get_bool("disable_headshot", false);
-    body_y_offset = (float)get_double("body_y_offset", 0.15);
-    head_y_offset = (float)get_double("head_y_offset", 0.05);
+    disable_headshot = get_bool("disable_headshot", true);
+    body_y_offset = (float)get_double("body_y_offset", 0.27);
+    head_y_offset = (float)get_double("head_y_offset", 0.27);
     auto_aim = get_bool("auto_aim", false);
     tracker_enabled = get_bool("tracker_enabled", true);
     ammo_guard_enabled = get_bool("ammo_guard_enabled", true);
@@ -429,19 +427,17 @@ bool Config::loadConfig(const std::string& filename)
     // Mouse
     fovX = get_long("fovX", 106);
     fovY = get_long("fovY", 74);
-    minSpeedMultiplier = (float)get_double("minSpeedMultiplier", 0.02);
-    maxSpeedMultiplier = (float)get_double("maxSpeedMultiplier", 0.02);
-    aim_deadzone_px = (int)std::clamp<long>(get_long("aim_deadzone_px", 2), 1, 50);
-    aim_speed_x_multiplier = (float)std::clamp(get_double("aim_speed_x_multiplier", 1.0), 0.2, 3.0);
-    aim_speed_y_multiplier = (float)std::clamp(get_double("aim_speed_y_multiplier", 1.0), 0.2, 3.0);
+    minSpeedMultiplier = (float)get_double("minSpeedMultiplier", 0.03);
+    maxSpeedMultiplier = (float)get_double("maxSpeedMultiplier", 0.03);
+    aim_deadzone_px = (int)std::clamp<long>(get_long("aim_deadzone_px", 8), 1, 50);
+    aim_speed_x_multiplier = (float)std::clamp(get_double("aim_speed_x_multiplier", 1.33), 0.2, 3.0);
+    aim_speed_y_multiplier = (float)std::clamp(get_double("aim_speed_y_multiplier", 1.20), 0.2, 3.0);
     aim_speed_dmr_multiplier = (float)std::clamp(get_double("aim_speed_dmr_multiplier", 1.0), 0.2, 3.0);
     aim_speed_bolt_multiplier = (float)std::clamp(get_double("aim_speed_bolt_multiplier", 1.0), 0.2, 3.0);
     weapon_auto_recognize = get_bool("weapon_auto_recognize", true);
     weapon_confidence_threshold = (float)std::clamp(get_double("weapon_confidence_threshold", 0.90), 0.5, 1.0);
     weapon_profile = (int)std::clamp<long>(get_long("weapon_profile", 0), 0, 4);
     scope_profile = (int)std::clamp<long>(get_long("scope_profile", 1), 1, 6);
-    scope_auto_4x_enabled = get_bool("scope_auto_4x_enabled", true);
-    scope_auto_4x_confidence = (float)std::clamp(get_double("scope_auto_4x_confidence", 0.90), 0.5, 0.999);
     scope_recoil_2x = (float)std::clamp(get_double("scope_recoil_2x", 1.69), 0.0, 10.0);
     scope_recoil_3x = (float)std::clamp(get_double("scope_recoil_3x", 2.46), 0.0, 10.0);
     scope_recoil_4x = (float)std::clamp(get_double("scope_recoil_4x", 3.27), 0.0, 10.0);
@@ -450,7 +446,7 @@ bool Config::loadConfig(const std::string& filename)
     weapon_recoil_dmr = (float)std::clamp(get_double("weapon_recoil_dmr", 1.0), 0.0, 5.0);
     weapon_recoil_bolt = (float)std::clamp(get_double("weapon_recoil_bolt", 1.0), 0.0, 5.0);
 
-    predictionInterval = (float)get_double("predictionInterval", 0.02);
+    predictionInterval = (float)get_double("predictionInterval", 0.01);
     prediction_futurePositions = get_long("prediction_futurePositions", 20);
     draw_futurePositions = get_bool("draw_futurePositions", true);
     kalman_enabled = get_bool("kalman_enabled", true);
@@ -470,8 +466,8 @@ bool Config::loadConfig(const std::string& filename)
     snapBoostFactor = (float)get_double("snapBoostFactor", 1.15);
 
     easynorecoil = get_bool("easynorecoil", true);
-    easynorecoilstrength = (float)get_double("easynorecoilstrength", 1.0);
-    recoil_target_hold_sec = (float)std::clamp(get_double("recoil_target_hold_sec", 3.0), 0.0, 10.0);
+    easynorecoilstrength = (float)get_double("easynorecoilstrength", 1.4);
+    recoil_target_hold_sec = (float)std::clamp(get_double("recoil_target_hold_sec", 0.3), 0.0, 10.0);
     input_method = get_string("input_method", "WIN32");
 
     // Wind mouse
@@ -618,9 +614,9 @@ bool Config::loadConfig(const std::string& filename)
     depth_mask_invert = get_bool("depth_mask_invert", false);
     depth_debug_overlay_enabled = get_bool("depth_debug_overlay_enabled", false);
 
-    game_overlay_enabled = get_bool("game_overlay_enabled", true);
+    game_overlay_enabled = get_bool("game_overlay_enabled", false);
     game_overlay_max_fps = get_long("game_overlay_max_fps", 0);
-    game_overlay_draw_boxes = get_bool("game_overlay_draw_boxes", true);
+    game_overlay_draw_boxes = get_bool("game_overlay_draw_boxes", false);
     game_overlay_compensate_latency = get_bool("game_overlay_compensate_latency", true);
     game_overlay_draw_future = get_bool("game_overlay_draw_future", true);
     game_overlay_draw_wind_tail = get_bool("game_overlay_draw_wind_tail", true);
@@ -766,8 +762,6 @@ bool Config::saveConfig(const std::string& filename)
         << "weapon_confidence_threshold = " << weapon_confidence_threshold << "\n"
         << "weapon_profile = " << weapon_profile << "\n"
         << "scope_profile = " << scope_profile << "\n"
-        << "scope_auto_4x_enabled = " << (scope_auto_4x_enabled ? "true" : "false") << "\n"
-        << "scope_auto_4x_confidence = " << scope_auto_4x_confidence << "\n"
         << "scope_recoil_2x = " << scope_recoil_2x << "\n"
         << "scope_recoil_3x = " << scope_recoil_3x << "\n"
         << "scope_recoil_4x = " << scope_recoil_4x << "\n"
@@ -1043,7 +1037,6 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
     COPY(aim_speed_x_multiplier);COPY(aim_speed_y_multiplier);COPY(aim_speed_dmr_multiplier);COPY(aim_speed_bolt_multiplier);
     COPY(weapon_auto_recognize);COPY(weapon_confidence_threshold);COPY(weapon_profile);COPY(scope_profile);
-    COPY(scope_auto_4x_enabled);COPY(scope_auto_4x_confidence);
     COPY(scope_recoil_2x);COPY(scope_recoil_3x);COPY(scope_recoil_4x);COPY(scope_recoil_6x);COPY(scope_recoil_8x);
     COPY(weapon_recoil_dmr);COPY(weapon_recoil_bolt);
     COPY(overlay_x);COPY(overlay_y);COPY(overlay_width);COPY(overlay_height);

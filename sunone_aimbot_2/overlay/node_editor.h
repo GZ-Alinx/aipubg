@@ -9,6 +9,8 @@ std::string NodeEditor_McpCall(const std::string& request,bool userEditing=false
 void NodeEditor_SetPreview(bool preview);
 void NodeEditor_Flush();
 bool NodeEditor_SaveNow(std::string& error);
+bool NodeEditor_ExportWorkspaceText(std::string& data, std::string& error);
+bool NodeEditor_ImportWorkspaceText(const std::string& data, std::string& error);
 void NodeEditor_EndInteraction(bool preserveViewport = false);
 void NodeEditor_PreserveViewport();
 bool NodeEditor_ToolbarContainsPoint(float x, float y);
