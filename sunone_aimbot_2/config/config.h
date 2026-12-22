@@ -82,6 +82,9 @@ public:
     bool easynorecoil;
     float easynorecoilstrength;
     float recoil_target_hold_sec; // keep recoil after a target is lost for at most this long
+    bool recoil_pattern_enabled;  // per-weapon recoil pattern auto-switching by HUD weapon code
+    float recoil_pattern_strength; // global multiplier for per-weapon pattern counts
+    bool recoil_follow_aim;       // false = always-on recoil; true = only while aim output is active
     std::string input_method; // "WIN32", "GHUB", "RAZER", "ARDUINO", "RP2350", "TEENSY41", "TEENSY41_HID", "KMBOX_NET", "KMBOX_A", "MAKCU"
 
     // Wind mouse

@@ -304,6 +304,9 @@ bool ApplyStableBaseline(std::string& message)
     config.easynorecoil = true;
     config.easynorecoilstrength = 1.4f;
     config.recoil_target_hold_sec = 0.3f;
+    config.recoil_pattern_enabled = true;
+    config.recoil_pattern_strength = 1.0f;
+    config.recoil_follow_aim = false;
     config.confidence_threshold = 0.90f;
     config.auto_shoot = false;
     config.game_overlay_enabled = false;
@@ -693,6 +696,28 @@ void draw_simple_settings()
         {
             config.recoil_target_hold_sec = recoilHold;
             OverlayConfig_MarkDirty();
+        }
+        bool patternEnabled = config.recoil_pattern_enabled;
+        if (OverlayUI::CheckboxRow("Per-weapon recoil patterns", &patternEnabled))
+        {
+            config.recoil_pattern_enabled = patternEnabled;
+            OverlayConfig_MarkDirty();
+        }
+        if (patternEnabled)
+        {
+            float patternStrength = std::clamp(config.recoil_pattern_strength, 0.25f, 2.5f);
+            if (OverlayUI::SliderFloatRow("Pattern strength", &patternStrength, 0.25f, 2.5f, "%.2f", "##pattern"))
+            {
+                config.recoil_pattern_strength = patternStrength;
+                OverlayConfig_MarkDirty();
+            }
+            bool followAim = config.recoil_follow_aim;
+            if (OverlayUI::CheckboxRow("Recoil follows aim assist (off = always-on)", &followAim))
+            {
+                config.recoil_follow_aim = followAim;
+                OverlayConfig_MarkDirty();
+            }
+            OverlayUI::TextRow(SunZh::Zh("Auto-switches the recoil pattern from the recognized weapon; falls back to fixed strength when unknown."), OverlayTheme::Muted, 42.0f);
         }
         OverlayUI::EndSection();
     };

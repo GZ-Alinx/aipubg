@@ -122,6 +122,9 @@ bool Config::loadConfig(const std::string& filename)
         easynorecoil = true;
         easynorecoilstrength = 1.4f;
         recoil_target_hold_sec = 0.3f;
+        recoil_pattern_enabled = true;
+        recoil_pattern_strength = 1.0f;
+        recoil_follow_aim = false;
         input_method = "WIN32";
 
         // Wind mouse
@@ -468,6 +471,9 @@ bool Config::loadConfig(const std::string& filename)
     easynorecoil = get_bool("easynorecoil", true);
     easynorecoilstrength = (float)get_double("easynorecoilstrength", 1.4);
     recoil_target_hold_sec = (float)std::clamp(get_double("recoil_target_hold_sec", 0.3), 0.0, 10.0);
+    recoil_pattern_enabled = get_bool("recoil_pattern_enabled", true);
+    recoil_pattern_strength = (float)std::clamp(get_double("recoil_pattern_strength", 1.0), 0.25, 2.5);
+    recoil_follow_aim = get_bool("recoil_follow_aim", false);
     input_method = get_string("input_method", "WIN32");
 
     // Wind mouse
@@ -1034,6 +1040,7 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(button_targeting);COPY(button_shoot);COPY(button_zoom);COPY(button_exit);COPY(button_pause);COPY(button_reload_config);COPY(button_open_overlay);COPY(button_restore_overlay);COPY(button_emergency_stop);COPY(enable_arrows_settings);
     COPY(overlay_opacity);COPY(overlay_ui_scale);COPY(overlay_sidebar_collapsed);COPY(overlay_exclude_from_capture);COPY(local_mcp_enabled);
     COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
+    COPY(recoil_pattern_enabled);COPY(recoil_pattern_strength);COPY(recoil_follow_aim);
     COPY(aim_speed_x_multiplier);COPY(aim_speed_y_multiplier);COPY(aim_speed_dmr_multiplier);COPY(aim_speed_bolt_multiplier);
     COPY(weapon_auto_recognize);COPY(weapon_confidence_threshold);COPY(weapon_profile);COPY(scope_profile);
     COPY(scope_recoil_2x);COPY(scope_recoil_3x);COPY(scope_recoil_4x);COPY(scope_recoil_6x);COPY(scope_recoil_8x);

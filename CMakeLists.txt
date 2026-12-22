@@ -294,6 +294,7 @@ set(AIMBOT_SOURCES
     "${SRC_DIR}/overlay/djj_auth.cpp"
     "${SRC_DIR}/runtime/thread_loops_shared.cpp"
     "${SRC_DIR}/runtime/mouse_thread_loop.cpp"
+    "${SRC_DIR}/runtime/recoil_profiles.cpp"
     "${SRC_DIR}/runtime/game_overlay_loop.cpp"
     "${SRC_DIR}/scr/data_collector.cpp"
     "${SRC_DIR}/scr/other_tools.cpp"
@@ -582,6 +583,7 @@ if(BUILD_TESTING)
         "${SRC_DIR}/mouse/mouse.cpp"
         "${SRC_DIR}/mouse/AimbotTarget.cpp"
         "${SRC_DIR}/runtime/mouse_thread_loop.cpp"
+        "${SRC_DIR}/runtime/recoil_profiles.cpp"
         "${SRC_DIR}/overlay/djj_auth.cpp"
         "${SRC_DIR}/config/config.cpp"
         "${SRC_DIR}/detector/detection_buffer.cpp"
@@ -613,6 +615,15 @@ if(BUILD_TESTING)
     add_dependencies(input_runtime_tests ai)
     add_test(NAME input_runtime_regressions COMMAND input_runtime_tests)
     set_tests_properties(input_runtime_regressions PROPERTIES TIMEOUT 30)
+    add_executable(recoil_profiles_tests
+        "${CMAKE_SOURCE_DIR}/tests/recoil_profiles_tests.cpp"
+        "${SRC_DIR}/runtime/recoil_profiles.cpp")
+    target_include_directories(recoil_profiles_tests PRIVATE "${SRC_DIR}")
+    if(MSVC)
+        set_target_properties(recoil_profiles_tests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        target_compile_options(recoil_profiles_tests PRIVATE /W3 /permissive- /EHsc)
+    endif()
+    add_test(NAME recoil_profile_regressions COMMAND recoil_profiles_tests)
     add_executable(node_graph_tests
         "${CMAKE_SOURCE_DIR}/tests/node_graph_tests.cpp"
         "${SRC_DIR}/nodes/node_graph.cpp")

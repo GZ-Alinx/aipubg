@@ -30,6 +30,7 @@
 #include "nodes/node_graph.h"
 #include "nodes/vision_outputs.h"
 #include "nodes/vision_runtime.h"
+#include "runtime/recoil_profiles.h"
 
 namespace
 {
@@ -603,11 +604,26 @@ void mouseThreadFunction(MouseThread& mouseThread)
     bool safetyForegroundOnlyLast = false;
     bool foregroundAllowsOutput = true;
     int recognizedWeaponClass = -1;
+    std::string recognizedWeaponCode;
     int lastLoggedWeaponClass = -2;
     std::chrono::steady_clock::time_point lastWeaponHudSample{};
+    std::string recoilPatternCode;
+    const RecoilProfiles::Profile* recoilPatternProfile = nullptr;
+    bool recoilPatternRunning = false;
+    int recoilPatternNextStep = 0;
+    double recoilPatternNextAt = 0.0;
+    double recoilPatternAccX = 0.0, recoilPatternAccY = 0.0;
+    std::chrono::steady_clock::time_point recoilPatternStart{};
 
     auto resetSelections = [&]() {
         recoilRemainder = 0.0;
+        recoilPatternRunning = false;
+        recoilPatternCode.clear();
+        recoilPatternProfile = nullptr;
+        recoilPatternNextStep = 0;
+        recoilPatternNextAt = 0.0;
+        recoilPatternAccX = 0.0;
+        recoilPatternAccY = 0.0;
         lastTargetSeenAt = {};
         selectionStates.clear();
         predictionCache.clear();
@@ -639,6 +655,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
         float recoilTargetHoldSec = 3.0f;
         bool weaponAutoRecognize = false;
         float weaponConfidenceThreshold = 0.90f;
+        bool recoilPatternEnabled = true;
+        float recoilPatternStrength = 1.0f;
+        bool recoilFollowAim = false;
         int weaponProfile = 0;
         int scopeProfile = 1;
         float aimSpeedXMult = 1.0f, aimSpeedYMult = 1.0f;
@@ -658,6 +677,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
             recoilTargetHoldSec = config.recoil_target_hold_sec;
             weaponAutoRecognize = config.weapon_auto_recognize;
             weaponConfidenceThreshold = config.weapon_confidence_threshold;
+            recoilPatternEnabled = config.recoil_pattern_enabled;
+            recoilPatternStrength = config.recoil_pattern_strength;
+            recoilFollowAim = config.recoil_follow_aim;
             weaponProfile = config.weapon_profile;
             scopeProfile = config.scope_profile;
             aimSpeedXMult = config.aim_speed_x_multiplier;
@@ -746,6 +768,12 @@ void mouseThreadFunction(MouseThread& mouseThread)
         if (pausedNow)
         {
             recoilRemainder = 0.0;
+            recoilPatternRunning = false;
+            recoilPatternCode.clear();
+            recoilPatternProfile = nullptr;
+            recoilPatternNextStep = 0;
+            recoilPatternAccX = 0.0;
+            recoilPatternAccY = 0.0;
             lastTargetSeenAt = {};
             graphAimActive = false;
             NodeGraph::Context pausedContext;
@@ -997,6 +1025,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
                             if (rec.similarity >= weaponConfidenceThreshold && rec.margin >= 0.08f)
                             {
                                 recognizedWeaponClass = rec.classId;
+                                recognizedWeaponCode = rec.code;
                                 if (lastLoggedWeaponClass != rec.classId)
                                 {
                                     lastLoggedWeaponClass = rec.classId;
@@ -1012,6 +1041,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         else
         {
             recognizedWeaponClass = -1;
+            recognizedWeaponCode.clear();
             lastWeaponHudSample = {};
             g_weapon_class_detected.store(-1, std::memory_order_relaxed);
             g_weapon_confidence_pct.store(0, std::memory_order_relaxed);
@@ -1090,21 +1120,93 @@ void mouseThreadFunction(MouseThread& mouseThread)
         else
             mouseThread.releaseMouse();
 
-        const double scaledRecoilStrength = actions.recoilStrength * recoilMultiplier;
-        if (!ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently &&
-            std::isfinite(scaledRecoilStrength) && scaledRecoilStrength != 0)
+        const bool recoilFollowAimAllowed = !recoilFollowAim || actions.aim;
+        const bool recoilBaseActive = actions.valid && actions.recoil && !ammoBlocked && !foregroundBlocked && recoilFollowAimAllowed;
+        const RecoilProfiles::Profile* activePattern = nullptr;
+        if (recoilPatternEnabled && recoilBaseActive && !recognizedWeaponCode.empty())
+            activePattern = RecoilProfiles::Find(recognizedWeaponCode.c_str());
+
+        if (activePattern)
         {
-            // Device counts are integers. Carry sub-count strength between
-            // active ticks instead of truncating each tick's movement to zero.
-            // The aim speed axis scales do not touch the recoil branch.
-            recoilRemainder += std::clamp(scaledRecoilStrength, -1000.0, 1000.0);
-            const int compensation = static_cast<int>(recoilRemainder);
-            recoilRemainder -= compensation;
-            const double pixelsPerCount=actions.recoilPixelDeltaY/actions.recoilStrength;
-            mouseThread.dispatchGraphRecoil(compensation,pixelsPerCount);
+            // Per-weapon macro-like pattern: fire+ADS gate, independent of target
+            // detection. The pattern handles both vertical and horizontal drift.
+            if (!recoilPatternRunning || recoilPatternCode != recognizedWeaponCode || recoilPatternProfile != activePattern)
+            {
+                recoilPatternRunning = true;
+                recoilPatternCode = recognizedWeaponCode;
+                recoilPatternProfile = activePattern;
+                recoilPatternStart = graphActionNow;
+                recoilPatternNextStep = 0;
+                recoilPatternNextAt = activePattern->steps[0].delayMs;
+                recoilPatternAccX = 0.0;
+                recoilPatternAccY = 0.0;
+                std::cerr << "[RecoilPattern] " << activePattern->code << " steps=" << activePattern->count
+                          << " duration=" << activePattern->totalDurationMs << "ms\n";
+            }
+            double elapsedMs = std::chrono::duration<double, std::milli>(graphActionNow - recoilPatternStart).count();
+            const int totalMs = std::max(1, activePattern->totalDurationMs);
+            const double strength = static_cast<double>(std::clamp(recoilPatternStrength, 0.1f, 3.0f)) * activePattern->factor;
+            for (int guard = 0; guard < 64; ++guard)
+            {
+                while (recoilPatternNextStep < activePattern->count && elapsedMs >= recoilPatternNextAt)
+                {
+                    const auto& step = activePattern->steps[recoilPatternNextStep];
+                    recoilPatternAccX += static_cast<double>(step.x) * strength;
+                    recoilPatternAccY += static_cast<double>(step.y) * strength;
+                    ++recoilPatternNextStep;
+                    if (recoilPatternNextStep < activePattern->count)
+                        recoilPatternNextAt += activePattern->steps[recoilPatternNextStep].delayMs;
+                }
+                if (recoilPatternNextStep < activePattern->count || elapsedMs < totalMs) break;
+                const double cycles = std::floor(elapsedMs / totalMs);
+                recoilPatternStart += std::chrono::milliseconds(static_cast<long long>(cycles) * totalMs);
+                elapsedMs -= cycles * totalMs;
+                recoilPatternNextStep = 0;
+                recoilPatternNextAt = activePattern->steps[0].delayMs;
+            }
+            const int outX = static_cast<int>(recoilPatternAccX);
+            const int outY = static_cast<int>(recoilPatternAccY);
+            recoilPatternAccX -= outX;
+            recoilPatternAccY -= outY;
+            if (outX != 0 || outY != 0)
+            {
+                double pixelsPerCount = 1.0;
+                if (std::abs(actions.recoilStrength) > 1e-6)
+                {
+                    const double candidate = actions.recoilPixelDeltaY / actions.recoilStrength;
+                    if (std::isfinite(candidate) && candidate > 0.0) pixelsPerCount = candidate;
+                }
+                mouseThread.dispatchGraphRecoil2D(outX, outY, pixelsPerCount, pixelsPerCount);
+            }
+            recoilRemainder = 0.0;
         }
         else
-            recoilRemainder = 0.0;
+        {
+            recoilPatternRunning = false;
+            recoilPatternCode.clear();
+            recoilPatternProfile = nullptr;
+            recoilPatternNextStep = 0;
+            recoilPatternNextAt = 0.0;
+            recoilPatternAccX = 0.0;
+            recoilPatternAccY = 0.0;
+            const double scaledRecoilStrength = actions.recoilStrength * recoilMultiplier;
+            if (recoilFollowAimAllowed && !ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently &&
+                std::isfinite(scaledRecoilStrength) && scaledRecoilStrength != 0)
+            {
+                // Legacy fixed-strength recoil (also used as fallback for weapons
+                // without a pattern profile, e.g. DMR/bolt-action/unknown HUD).
+                // Device counts are integers. Carry sub-count strength between
+                // active ticks instead of truncating each tick's movement to zero.
+                // The aim speed axis scales do not touch the recoil branch.
+                recoilRemainder += std::clamp(scaledRecoilStrength, -1000.0, 1000.0);
+                const int compensation = static_cast<int>(recoilRemainder);
+                recoilRemainder -= compensation;
+                const double pixelsPerCount=actions.recoilPixelDeltaY/actions.recoilStrength;
+                mouseThread.dispatchGraphRecoil(compensation,pixelsPerCount);
+            }
+            else
+                recoilRemainder = 0.0;
+        }
     }
     NodeVision::retainControlDrawings({});
 }

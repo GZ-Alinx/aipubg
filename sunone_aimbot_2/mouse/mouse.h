@@ -170,6 +170,7 @@ public:
     void retainGraphStates(const std::vector<int>& predictionKeys, const std::vector<int>& windKeys);
     void dispatchGraphMovement(const NodeGraph::Movement& movement);
     void dispatchGraphRecoil(int counts, double pixelsPerCount);
+    void dispatchGraphRecoil2D(int dx, int dy, double pixelsPerCountX, double pixelsPerCountY);
     void clearQueuedMoves();
     void pressMouse();
     void releaseMouse();

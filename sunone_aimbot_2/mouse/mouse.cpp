@@ -487,6 +487,12 @@ void MouseThread::dispatchGraphRecoil(int counts,double pixelsPerCount)
     sendMovementToDriver(0,counts,detectionGeneration,0,pixelsPerCount);
 }
 
+void MouseThread::dispatchGraphRecoil2D(int dx,int dy,double pixelsPerCountX,double pixelsPerCountY)
+{
+    if(!std::isfinite(pixelsPerCountX)||!std::isfinite(pixelsPerCountY))return;
+    sendMovementToDriver(dx,dy,detectionGeneration,pixelsPerCountX,pixelsPerCountY);
+}
+
 double MouseThread::graphSpeedCurve(double pointX,double pointY,NodeGraph::Point center,double maximumDistance,const NodeGraph::Node& node)
 {
     const double distance=std::hypot(pointX-center.x,pointY-center.y);
