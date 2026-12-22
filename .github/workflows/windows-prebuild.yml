@@ -55,9 +55,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $rel 'models') | Out-Null
           Copy-Item (Join-Path $src 'models\yolo26s_pubg.onnx') (Join-Path $rel 'models\yolo26s_pubg.onnx') -Force
           Copy-Item (Join-Path $src 'models\weapon_hud_bank.bin') (Join-Path $rel 'models\weapon_hud_bank.bin') -Force
-          # Bundle a known-good default config so the first launch does not print a
-          # confusing "config.ini does not exist" line; the app still auto-creates one if deleted.
-          if (Test-Path (Join-Path $src 'config.ini')) { Copy-Item (Join-Path $src 'config.ini') (Join-Path $rel 'config.ini') -Force }
+          # Do NOT bundle config.ini in the update package: extracting over an existing
+          # install must never overwrite the user's tuned config/session. The app
+          # auto-creates config.ini on a truly fresh install.
           # The dev kit gets these from Visual Studio. A prebuilt package must
           # carry them app-locally, or a fresh Windows machine may fail to start ai.exe.
           foreach ($dll in @('msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','vcruntime140.dll','vcruntime140_1.dll','vcruntime140_threads.dll','concrt140.dll','d3dcompiler_47.dll')) {
@@ -78,9 +78,12 @@ jobs:
           3. 首次启动会显示 DJJ 训练平台登录窗口。账号由管理员发放；
              登录成功后输入激活码完成激活或续期，即可进入训练主界面。
           4. 主界面按 Home 打开菜单；F12 可隐藏/显示窗口，F2 退出，F3 暂停。
-          5. 首次运行会自动创建 config.ini（已在包内附带默认配置）；如果看到
+          5. 首次运行会自动创建 config.ini；如果看到
              「[Config] Config file does not exist, creating default config」提示，
              这是正常的首次初始化日志，不是错误。
+
+          升级注意：先完全退出旧 ai.exe，再解压到原目录覆盖；本包不包含
+          config.ini / node_graphs.ini / djj_session.dat，不会覆盖你的设置与登录会话。
 
           已带 OpenCV、DirectML/ONNX Runtime 与 VC 运行库，不需要 Visual Studio。
           管理后台：https://djj.lingwsec.com/admin
