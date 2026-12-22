@@ -2,7 +2,7 @@
 
 > **产品品牌：DJJ / 大将军**。目录、工程名（`sunone_aimbot_2`）与部分历史文件仍沿用旧名以保持兼容。
 > 首次启动会显示 **DJJ 登录 / 激活门禁**：账号由管理员发放；登录后还需有效授权（卡密激活/续期）才能进入主界面。授权由 Cloudflare 服务端校验，设备默认 1 台。
-> 详见 [DJJ 登录与授权](docs/DJJ.md)。管理后台：`https://djj-license.itadminlx.workers.dev/admin`（仅管理员）。
+> 详见 [DJJ 登录与授权](docs/DJJ.md)。管理后台：`https://djj.lingwsec.com/admin`（仅管理员）。
 >
 > 下面保留原有 PUBG 中文版说明；项目定位已改为 DJJ 训练平台。
 

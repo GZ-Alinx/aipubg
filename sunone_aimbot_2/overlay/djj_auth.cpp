@@ -29,7 +29,7 @@
 #pragma comment(lib, "crypt32.lib")
 
 #ifndef DJJ_API_BASE_URL
-#define DJJ_API_BASE_URL "https://djj-license.itadminlx.workers.dev"
+#define DJJ_API_BASE_URL "https://djj.lingwsec.com"
 #endif
 
 namespace DjjAuth

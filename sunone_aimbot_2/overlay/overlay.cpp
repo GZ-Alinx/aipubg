@@ -2260,7 +2260,7 @@ static void DrawDjjLoginGateScreen()
 
     if (auth.phase == DjjAuth::State::Phase::Unauthenticated)
     {
-        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.5f), ImVec2(formX, y), OverlayTheme::Accent, "DJJ TRAINING PLATFORM");
+        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : (OverlayFonts::Bold ? OverlayFonts::Bold : ImGui::GetFont()), S(10.0f), ImVec2(formX, y), OverlayTheme::Accent, SunZh::Zh("DJJ Training Platform Title"));
         y += S(16.0f);
         draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh("Sign in to DJJ"));
         y += S(38.0f);
