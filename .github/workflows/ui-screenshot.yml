@@ -23,6 +23,69 @@ jobs:
           Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.23-prebuilt" | Select-Object Name,Length
           Get-ChildItem C:\Windows\Fonts -Filter 'msyh*' -ErrorAction SilentlyContinue | Select-Object Name
 
+      - name: Normal first-run startup check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.23-prebuilt'
+          $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $cfg = Join-Path $app 'config.ini'
+          Remove-Item $cfg -Force -ErrorAction SilentlyContinue
+          $so = Join-Path $out 'normal-startup.stdout.log'
+          $se = Join-Path $out 'normal-startup.stderr.log'
+          $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -WorkingDirectory $app -PassThru -RedirectStandardOutput $so -RedirectStandardError $se
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class WND {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+          }
+          "@
+          $deadline = (Get-Date).AddSeconds(60)
+          $handle = [IntPtr]::Zero
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (-not $proc) { break }
+            $proc.Refresh()
+            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $handle = $proc.MainWindowHandle; break }
+          }
+          Write-Host "NORMAL_STARTUP_PID=$($p.Id) HANDLE=$handle"
+          if (Test-Path $so) { Write-Host '--- stdout ---'; Get-Content $so -Tail 80 }
+          if (Test-Path $se) { Write-Host '--- stderr ---'; Get-Content $se -Tail 80 }
+          Write-Host "CONFIG_EXISTS=$(Test-Path $cfg)"
+          if ($handle -eq [IntPtr]::Zero) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'Normal first-run did not create a window'
+          }
+          [WND]::ShowWindow($handle, 5) | Out-Null
+          [WND]::SetForegroundWindow($handle) | Out-Null
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(20, 20)
+          Start-Sleep -Seconds 3
+          $r = New-Object WND+RECT
+          [WND]::GetWindowRect($handle, [ref]$r) | Out-Null
+          $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
+          Write-Host "NORMAL_WINDOW size=${w}x${h}"
+          $bmp = New-Object System.Drawing.Bitmap $w, $h
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+          $g.Dispose()
+          $shot = Join-Path $out 'normal-first-run.png'
+          $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $cfg)) { throw 'config.ini was not created by first run' }
+          Copy-Item $cfg (Join-Path $out 'default-config.ini') -Force
+          Write-Host '--- config head ---'
+          Get-Content $cfg -TotalCount 12
+          Write-Host '--- saved normal first-run screenshot ---'
+
       - name: Capture DJJ login gate
         shell: pwsh
         run: |
