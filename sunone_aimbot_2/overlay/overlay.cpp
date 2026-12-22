@@ -276,7 +276,7 @@ static void ApplyTheme_Windows11Dark()
     style.ItemSpacing = ImVec2(8.0f, 6.0f);
     style.ItemInnerSpacing = ImVec2(8.0f, 5.0f);
     style.CellPadding = ImVec2(8.0f, 6.0f);
-    style.ScrollbarSize = 6.0f;
+    style.ScrollbarSize = 8.0f;
     style.ScrollbarPadding = 1.0f;
     style.GrabMinSize = 12.0f;
     style.IndentSpacing = 18.0f;
@@ -305,8 +305,8 @@ static void ApplyTheme_Windows11Dark()
     c[ImGuiCol_TitleBgCollapsed] = col(OverlayTheme::SidebarBg);
     c[ImGuiCol_MenuBarBg] = col(OverlayTheme::PanelBg);
     c[ImGuiCol_ScrollbarBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_ScrollbarGrab] = col(OverlayTheme::WithAlpha(OverlayTheme::Line, 0.95f));
-    c[ImGuiCol_ScrollbarGrabHovered] = col(OverlayTheme::WithAlpha(OverlayTheme::Muted, 0.85f));
+    c[ImGuiCol_ScrollbarGrab] = col(OverlayTheme::WithAlpha(OverlayTheme::Muted, 0.62f));
+    c[ImGuiCol_ScrollbarGrabHovered] = col(OverlayTheme::WithAlpha(OverlayTheme::Text2, 0.90f));
     c[ImGuiCol_ScrollbarGrabActive] = col(OverlayTheme::Accent);
     c[ImGuiCol_CheckMark] = col(OverlayTheme::AccentInk);
     c[ImGuiCol_CheckboxSelectedBg] = col(OverlayTheme::Accent);
@@ -967,7 +967,7 @@ static void DrawApplicationShell(float& contentX, float& contentY, float& conten
     const float navCenterX = wp.x + sidebarW * 0.5f;
     if (!collapsed)
     {
-        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.0f), ImVec2(wp.x + S(16.0f), wp.y + titleH + S(11.0f)),
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(10.0f), ImVec2(wp.x + S(16.0f), wp.y + titleH + S(11.0f)),
             OverlayTheme::Muted, SunZh::Zh("Console"));
     }
     const int tabCount = static_cast<int>(sizeof(kOverlayTabs) / sizeof(kOverlayTabs[0]));
@@ -1043,14 +1043,14 @@ static void DrawApplicationShell(float& contentX, float& contentY, float& conten
         const float gap = S(5.0f);
         const float btnW = (cardW - S(16.0f) - gap) * 0.5f;
         ImGui::SetCursorScreenPos(ImVec2(cardX + S(8.0f), cardY + S(27.0f)));
-        if (OverlayUI::ActionButton("Export", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Export, ImVec2(btnW, S(27.0f)), "##profile_export"))
+        if (OverlayUI::ActionButton("Export profile", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Export, ImVec2(btnW, S(27.0f)), "##profile_export"))
         {
             std::string msg;
             if (Overlay_ExportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration exported to the selected file."));
             else if (!msg.empty()) ShowShellToast(true, msg);
         }
         ImGui::SetCursorScreenPos(ImVec2(cardX + S(8.0f) + btnW + gap, cardY + S(27.0f)));
-        if (OverlayUI::ActionButton("Import", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Import, ImVec2(btnW, S(27.0f)), "##profile_import"))
+        if (OverlayUI::ActionButton("Import profile", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Import, ImVec2(btnW, S(27.0f)), "##profile_import"))
         {
             std::string msg;
             if (Overlay_ImportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration imported and saved."));

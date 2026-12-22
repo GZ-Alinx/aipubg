@@ -74,6 +74,29 @@ jobs:
           $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
           $bmp.Dispose()
           Write-Host "Saved $shot ($((Get-Item $shot).Length) bytes)"
+          # v0.18.23 sidebar pages: click each nav item and capture it.
+          function Select-SidebarPage([int]$index, [string]$name) {
+            $navX = [int]($r.Left + $w * 88 / 960)
+            $navY = [int]($r.Top + ($h * (94 + 38 * $index) / 680))
+            [W]::SetCursorPos($navX, $navY) | Out-Null
+            Start-Sleep -Milliseconds 120
+            [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 50
+            [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+            $pageShot = Join-Path $out $name
+            $pageBmp = New-Object System.Drawing.Bitmap $w, $h
+            $pageG = [System.Drawing.Graphics]::FromImage($pageBmp)
+            $pageG.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+            $pageG.Dispose()
+            $pageBmp.Save($pageShot, [System.Drawing.Imaging.ImageFormat]::Png)
+            $pageBmp.Dispose()
+            Write-Host "Saved $pageShot"
+          }
+          Select-SidebarPage 1 'input-device.png'
+          Select-SidebarPage 2 'hotkeys.png'
+          Select-SidebarPage 3 'quick-start.png'
+          Select-SidebarPage 0 'simple-settings-2.png'
           # Also capture full screen to help diagnose cropping/placement.
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $full = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
