@@ -18,9 +18,11 @@
 #include <string>
 #include <algorithm>
 #include <cstring>
+#include <cstdio>
 #include <iostream>
 #include <chrono>
 #include <cmath>
+#include <cctype>
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -35,6 +37,7 @@
 #include "overlay/zh_cn.h"
 #include "overlay/ui_theme.h"
 #include "overlay/ui_sections.h"
+#include "overlay/djj_auth.h"
 #include "mcp/workflow_host.h"
 #include "mcp/application_control.h"
 #include "nodes/node_graph.h"
@@ -111,6 +114,7 @@ static bool OverlayOwnsForegroundInput()
         ::GetAncestor(foreground,GA_ROOTOWNER)==g_hwnd);
 }
 static bool g_overlayPreview = false;
+static bool g_djjLoginPreview = false;
 static bool g_renderingOverlayFrame = false;
 static bool g_manualWindowDragActive = false;
 static WPARAM g_manualWindowDragHit = HTNOWHERE;
@@ -803,22 +807,25 @@ static void ShowShellToast(bool isError, const std::string& message)
 
 static void DrawBrandLogo(ImDrawList* draw, const ImVec2& topLeft, float size)
 {
-    const ImVec2 c(topLeft.x + size * 0.5f, topLeft.y + size * 0.5f);
-    const float r = size * 0.45f;
-    ImVec2 points[6];
-    for (int i = 0; i < 6; ++i)
-    {
-        const float a = -1.5707963f + i * 1.0471976f;
-        points[i] = ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
-    }
-    for (int i = 0; i < 6; ++i)
-        draw->AddLine(points[i], points[(i + 1) % 6], OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.95f), 1.5f);
-    draw->AddCircle(c, size * 0.235f, OverlayTheme::WithAlpha(OverlayTheme::Accent2, 0.95f), 24, 1.5f);
-    draw->AddLine(ImVec2(c.x, c.y - size * 0.32f), ImVec2(c.x, c.y - size * 0.16f), OverlayTheme::Accent, 1.5f);
-    draw->AddLine(ImVec2(c.x, c.y + size * 0.16f), ImVec2(c.x, c.y + size * 0.32f), OverlayTheme::Accent, 1.5f);
-    draw->AddLine(ImVec2(c.x - size * 0.32f, c.y), ImVec2(c.x - size * 0.16f, c.y), OverlayTheme::Accent, 1.5f);
-    draw->AddLine(ImVec2(c.x + size * 0.16f, c.y), ImVec2(c.x + size * 0.32f, c.y), OverlayTheme::Accent, 1.5f);
-    draw->AddCircleFilled(c, size * 0.055f, OverlayTheme::Accent, 10);
+    // Geometric front-facing war helmet with a centre slit and mirrored J
+    // cheek plates (DJJ / 大将军 brand mark, drawn as vectors only).
+    const float u = size / 64.0f;
+    const auto P = [&](float x, float y) { return ImVec2(topLeft.x + x * u, topLeft.y + y * u); };
+    const ImU32 gold = OverlayTheme::Accent;
+    const ImU32 dark = OverlayTheme::WindowBg;
+    const ImVec2 outer[] = { P(32,4.5f), P(50,12), P(56,29), P(49.5f,47), P(32,59.5f), P(14.5f,47), P(8,29), P(14,12) };
+    draw->AddConvexPolyFilled(outer, 8, OverlayTheme::WithAlpha(gold, 0.10f));
+    for (int i = 0; i < 8; ++i) draw->AddLine(outer[i], outer[(i + 1) % 8], OverlayTheme::WithAlpha(gold, 0.95f), 2.1f * u);
+    const ImVec2 crest[] = { P(32,4.5f), P(38,14.5f), P(32,22), P(26,14.5f) };
+    draw->AddConvexPolyFilled(crest, 4, gold);
+    const ImVec2 left[] = { P(19,13), P(39.5f,13), P(39.5f,21), P(33,21), P(33,41.5f), P(35,44), P(36,49.5f), P(28,41.5f), P(28,21), P(19,21) };
+    draw->AddConvexPolyFilled(left, 10, OverlayTheme::WithAlpha(gold, 0.92f));
+    ImVec2 right[10];
+    for (int i = 0; i < 10; ++i) right[i] = P(64.0f - (left[i].x - topLeft.x) / u, (left[i].y - topLeft.y) / u);
+    draw->AddConvexPolyFilled(right, 10, OverlayTheme::WithAlpha(gold, 0.92f));
+    draw->AddLine(P(32,24.5f), P(32,47), dark, 3.6f * u);
+    draw->AddLine(P(12,31), P(20,27), OverlayTheme::WithAlpha(OverlayTheme::AccentHover, 0.55f), 1.2f * u);
+    draw->AddLine(P(52,31), P(44,27), OverlayTheme::WithAlpha(OverlayTheme::AccentHover, 0.55f), 1.2f * u);
 }
 
 static void DrawShellToast(const ImVec2& windowPos, const ImVec2& windowSize)
@@ -844,7 +851,7 @@ static void DrawShellToast(const ImVec2& windowPos, const ImVec2& windowSize)
         OverlayTheme::WithAlpha(OverlayTheme::Text, alpha), g_shellToast.c_str());
 }
 
-static void DrawWindowChromeButtons(const ImVec2& windowPos, const ImVec2& windowSize, float titleH, float sc)
+static void DrawWindowChromeButtons(const ImVec2& windowPos, const ImVec2& windowSize, float titleH, float sc, bool exitOnClose = false)
 {
     const float bw = S(28.0f), bh = S(27.0f), gap = S(2.0f);
     const float total = bw * 3.0f + gap * 2.0f;
@@ -895,13 +902,29 @@ static void DrawWindowChromeButtons(const ImVec2& windowPos, const ImVec2& windo
         {
             if (i == 0) ImGui::SetTooltip("%s", SunZh::Zh("Hide overlay\nUse the overlay hotkey to show it again."));
             else if (i == 1) ImGui::SetTooltip("%s", SunZh::Zh(mode == OverlayWindowGeometry::Mode::Windowed ? "Maximize window" : "Restore window size"));
-            else ImGui::SetTooltip("%s", SunZh::Zh("Close / hide overlay"));
+            else ImGui::SetTooltip("%s", SunZh::Zh(exitOnClose ? "Exit application" : "Close / hide overlay"));
         }
         if (clicked) action = i;
     }
-    if (action == 0) Overlay_Hide();
+    if (action == 0)
+    {
+        if (exitOnClose)
+        {
+            // Before the main app starts there is no tray/hotkey listener yet;
+            // make the login window minimizable via the taskbar instead of
+            // leaving an unreachable hidden gate window.
+            const LONG_PTR ex = ::GetWindowLongPtrW(g_hwnd, GWL_EXSTYLE);
+            ::SetWindowLongPtrW(g_hwnd, GWL_EXSTYLE, ex | WS_EX_APPWINDOW);
+            ::ShowWindow(g_hwnd, SW_MINIMIZE);
+        }
+        else Overlay_Hide();
+    }
     else if (action == 1) Overlay_ToggleMaximized();
-    else if (action == 2) Overlay_Hide();
+    else if (action == 2)
+    {
+        if (exitOnClose) shouldExit = true;
+        else Overlay_Hide();
+    }
 }
 
 static float DrawGenericPageHeading(const char* title, const char* description, float x, float y, float width)
@@ -947,9 +970,9 @@ static void DrawApplicationShell(float& contentX, float& contentY, float& conten
     DrawBrandLogo(draw, ImVec2(wp.x + S(13.0f), wp.y + (titleH - S(23.0f)) * 0.5f), S(23.0f));
     const float brandX = wp.x + S(45.0f);
     draw->AddText(OverlayFonts::Bold ? OverlayFonts::Bold : ImGui::GetFont(), S(12.5f), ImVec2(brandX, wp.y + S(8.0f)),
-        OverlayTheme::Text, "PUBG-ASSIST");
+        OverlayTheme::Text, SunZh::Zh("DJJ Product Name"));
     draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.0f), ImVec2(brandX, wp.y + S(25.0f)),
-        OverlayTheme::Muted, "v0.18.23  CONTROL PANEL");
+        OverlayTheme::Muted, "v0.18.23  TRAINING PLATFORM");
 
     // Top-right state + window buttons.
     DrawWindowChromeButtons(wp, ws, titleH, sc);
@@ -2005,6 +2028,382 @@ bool CreateOverlayWindow()
     return true;
 }
 
+
+// ── DJJ / 大将军 login & activation gate ──────────────────────────────────
+static std::string FormatBeijingTime(const std::string& iso)
+{
+    if (iso.size() < 16) return iso;
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0;
+    if (std::sscanf(iso.c_str(), "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) return iso;
+    // Convert UTC to Beijing time (UTC+8); dates without a zone are already server UTC.
+    int total = h * 60 + mi + 8 * 60;
+    while (total >= 24 * 60)
+    {
+        total -= 24 * 60;
+        ++d;
+        static const int monthDays[] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+        const bool leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0);
+        const int dim = monthDays[(mo >= 1 && mo <= 12) ? mo : 1] + ((mo == 2 && leap) ? 1 : 0);
+        if (d > dim) { d = 1; ++mo; if (mo > 12) { mo = 1; ++y; } }
+    }
+    h = total / 60; mi = total % 60;
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d", y, mo, d, h, mi);
+    return buf;
+}
+
+static const char* GateReasonLabel(const std::string& reason)
+{
+    if (reason == "expired") return SunZh::Zh("Your training license has expired");
+    if (reason == "paused") return SunZh::Zh("Training access is paused");
+    if (reason == "revoked") return SunZh::Zh("This license was revoked");
+    if (reason == "device_limit") return SunZh::Zh("Device limit reached. Contact an administrator to unbind the old device.");
+    if (reason == "device_unbound") return SunZh::Zh("This device is not bound. Please sign in again.");
+    if (reason == "account_restricted") return SunZh::Zh("This account is temporarily restricted. Contact an administrator.");
+    if (reason == "network") return SunZh::Zh("Cannot reach the authorization service. Check your network and retry.");
+    return SunZh::Zh("There is no active training license yet.");
+}
+
+static void DrawGateBrandPanel(ImDrawList* draw, const ImVec2& a, const ImVec2& b, float sc)
+{
+    draw->AddRectFilled(a, b, IM_COL32(19, 21, 24, 255), S(12.0f), ImDrawFlags_RoundCornersLeft);
+    // Precise tick grid and concentric reticle arcs: sparse brand decoration only.
+    for (float x = a.x + S(24.0f); x < b.x; x += S(32.0f))
+        draw->AddLine(ImVec2(x, a.y), ImVec2(x, b.y), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.045f), 1.0f);
+    for (float y = a.y + S(24.0f); y < b.y; y += S(32.0f))
+        draw->AddLine(ImVec2(a.x, y), ImVec2(b.x, y), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.045f), 1.0f);
+    const ImVec2 arcCenter(b.x - S(20.0f), b.y - S(36.0f));
+    draw->AddCircle(arcCenter, S(190.0f), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.17f), 64, 1.0f);
+    draw->AddCircle(arcCenter, S(148.0f), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.12f), 64, 1.0f);
+    draw->AddCircle(arcCenter, S(90.0f), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.08f), 48, 1.0f);
+    draw->AddLine(ImVec2(a.x, a.y), ImVec2(a.x, b.y), OverlayTheme::Line, 1.0f);
+    draw->AddLine(ImVec2(a.x + S(24.0f), a.y + S(24.0f)), ImVec2(b.x - S(8.0f), a.y + S(24.0f)), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.18f), 1.0f);
+
+    const ImVec2 logoPos(a.x + S(28.0f), a.y + S(38.0f));
+    DrawBrandLogo(draw, logoPos, S(48.0f));
+    const float nameX = logoPos.x + S(60.0f);
+    draw->AddText(OverlayFonts::Bold ? OverlayFonts::Bold : ImGui::GetFont(), S(19.0f), ImVec2(nameX, a.y + S(41.0f)), OverlayTheme::Text, SunZh::Zh("DJJ Product Name"));
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.0f), ImVec2(nameX, a.y + S(69.0f)), OverlayTheme::Text2, SunZh::Zh("DJJ Training Platform"));
+
+    draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.0f), ImVec2(a.x + S(30.0f), b.y - S(174.0f)), OverlayTheme::Accent, "DJJ TRAINING PLATFORM");
+    draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(29.0f), ImVec2(a.x + S(30.0f), b.y - S(150.0f)), OverlayTheme::Text, SunZh::Zh("Every frame, more precise."));
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.5f), ImVec2(a.x + S(30.0f), b.y - S(100.0f)), OverlayTheme::Text2, SunZh::Zh("Sign in and continue your training."));
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(10.5f), ImVec2(a.x + S(30.0f), b.y - S(40.0f)), OverlayTheme::Muted, SunZh::Zh("Verified by DJJ Authorization Center"));
+}
+
+static bool DrawGateTextButton(const char* label, const ImVec2& pos, float width, ImU32 color, const char* id)
+{
+    ImGui::PushID(id);
+    const bool clicked = ImGui::InvisibleButton("##link", ImVec2(width, S(22.0f)));
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImFont* f = OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont();
+    const float fs = S(11.5f);
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, SunZh::Zh(label));
+    draw->AddText(f, fs, ImVec2(pos.x + (width - ts.x) * 0.5f, pos.y + S(3.0f)), hovered ? OverlayTheme::AccentHover : color, SunZh::Zh(label));
+    return clicked;
+}
+
+static void DrawDjjLoginGateScreen()
+{
+    DjjAuth::State& auth = DjjAuth::Get();
+    const float sc = OverlayRuntimeUiScale();
+    const ImVec2 wp = ImGui::GetWindowPos();
+    const ImVec2 ws = ImGui::GetWindowSize();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 wmax(wp.x + ws.x, wp.y + ws.y);
+    draw->AddRectFilled(wp, wmax, OverlayTheme::WindowBg, S(12.0f), ImDrawFlags_RoundCornersAll);
+    // Soft vignette-like corner accents (no heavy gradients).
+    draw->AddRectFilledMultiColor(ImVec2(wp.x, wp.y), ImVec2(wp.x + ws.x, wp.y + S(220.0f)), IM_COL32(32, 28, 20, 90), IM_COL32(16, 17, 19, 0), IM_COL32(16, 17, 19, 0), IM_COL32(16, 17, 19, 0));
+
+    const float cardW = std::min(ws.x - S(40.0f), S(880.0f));
+    const float cardH = std::min(ws.y - S(82.0f), S(560.0f));
+    const ImVec2 ca(wp.x + (ws.x - cardW) * 0.5f, wp.y + (ws.y - cardH) * 0.5f);
+    const ImVec2 cb(ca.x + cardW, ca.y + cardH);
+    draw->AddRectFilled(ImVec2(ca.x + S(2.0f), ca.y + S(5.0f)), ImVec2(cb.x + S(2.0f), cb.y + S(5.0f)), IM_COL32(0, 0, 0, 70), S(12.0f));
+    draw->AddRectFilled(ca, cb, OverlayTheme::SidebarBg, S(12.0f));
+    draw->AddRect(ca, cb, OverlayTheme::Line, S(12.0f), 0, 1.0f);
+    const float brandW = cardW * 0.40f;
+    const ImVec2 brandA(ca.x, ca.y), brandB(ca.x + brandW, cb.y);
+    DrawGateBrandPanel(draw, brandA, brandB, sc);
+
+    const float formX = brandA.x + brandW + S(44.0f);
+    const float formW = cardW - brandW - S(88.0f);
+    float y = ca.y + S(48.0f);
+
+    DrawWindowChromeButtons(wp, ws, S(46.0f), sc, true);
+
+    auto pushFieldStyle = [&]()
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(11.0f), S(9.0f)));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, S(6.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, OverlayTheme::ToVec4(OverlayTheme::InputBg));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, OverlayTheme::ToVec4(OverlayTheme::HoverBg));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, OverlayTheme::ToVec4(OverlayTheme::ActiveBg));
+        ImGui::PushStyleColor(ImGuiCol_Border, OverlayTheme::ToVec4(OverlayTheme::BorderStrong));
+    };
+    auto popFieldStyle = [&]()
+    {
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(3);
+    };
+    auto label = [&](const char* key)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::TextColored(OverlayTheme::ToVec4(OverlayTheme::Text2), "%s", SunZh::Zh(key));
+        y += S(22.0f);
+    };
+    auto errorBlock = [&](const std::string& message)
+    {
+        if (message.empty()) return;
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::PushStyleColor(ImGuiCol_Text, OverlayTheme::ToVec4(OverlayTheme::Error));
+        ImGui::PushTextWrapPos(formX + formW);
+        ImGui::TextUnformatted(message.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        y += S(26.0f);
+    };
+    auto primaryAt = [&](const char* key, float atY, float width, OverlayUI::Glyph glyph = OverlayUI::Glyph::None)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(formX, atY));
+        return OverlayUI::ActionButton(key, OverlayUI::ButtonKind::Primary, glyph, ImVec2(width, S(40.0f)));
+    };
+    auto secondaryAt = [&](const char* key, const ImVec2& pos, const ImVec2& size, OverlayUI::Glyph glyph = OverlayUI::Glyph::None)
+    {
+        ImGui::SetCursorScreenPos(pos);
+        return OverlayUI::ActionButton(key, OverlayUI::ButtonKind::Secondary, glyph, size);
+    };
+
+    static char email[160] = {};
+    static char password[128] = {};
+    static char code[128] = {};
+    static bool remember = false;
+    static bool showPassword = false;
+    static bool showCreateInfo = false;
+    static std::string previewFor;
+    static DjjAuth::CardPreview preview;
+    static std::string localNote;
+    static DjjAuth::State::Phase lastPhase = DjjAuth::State::Phase::Checking;
+
+    const bool phaseChanged = lastPhase != auth.phase;
+    if (phaseChanged)
+    {
+        lastPhase = auth.phase;
+        localNote.clear(); preview = {}; previewFor.clear();
+        if (auth.phase == DjjAuth::State::Phase::Unauthenticated && email[0] == '\0' && !auth.email.empty())
+        { std::strncpy(email, auth.email.c_str(), sizeof(email) - 1); email[sizeof(email) - 1] = '\0'; }
+        if (auth.phase == DjjAuth::State::Phase::ActivationRequired) password[0] = '\0';
+    }
+
+    if (auth.phase == DjjAuth::State::Phase::Licensed && auth.hasReceipt)
+    {
+        const DjjAuth::Receipt& r = auth.lastReceipt;
+        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.5f), ImVec2(formX, y), OverlayTheme::Accent, "ACTIVATION RECEIPT");
+        y += S(18.0f);
+        draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh(r.duplicate ? "Activation already recorded" : "Training access updated"));
+        y += S(44.0f);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.5f), ImVec2(formX, y), OverlayTheme::Text2, SunZh::Zh(r.duplicate ? "This code was already redeemed. No extra time was added." : "Your license has been confirmed by the server."));
+        y += S(32.0f);
+        draw->AddRectFilled(ImVec2(formX, y), ImVec2(formX + formW, y + S(182.0f)), OverlayTheme::Mix(OverlayTheme::PanelBg, OverlayTheme::Success, 0.04f), S(9.0f));
+        draw->AddRect(ImVec2(formX, y), ImVec2(formX + formW, y + S(182.0f)), OverlayTheme::WithAlpha(OverlayTheme::Success, 0.30f), S(9.0f), 0, 1.0f);
+        const float kx = formX + S(18.0f), vx = formX + S(126.0f);
+        const char* keys[] = { "Plan", "New expiry", "Duration", "Receipt number", "Card tail" };
+        std::string vals[] = { r.planName.empty() ? auth.planName : r.planName, FormatBeijingTime(r.afterExpiry), std::to_string(r.durationDays) + " " + SunZh::Zh("days"), r.receiptNo, r.duplicate ? (std::string("••••") + r.cardTail) : r.cardTail };
+        for (int i = 0; i < 5; ++i)
+        {
+            draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.0f), ImVec2(kx, y + S(16.0f) + i * S(30.0f)), OverlayTheme::Muted, SunZh::Zh(keys[i]));
+            draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()), S(12.0f), ImVec2(vx, y + S(15.0f) + i * S(31.0f)), i == 1 ? OverlayTheme::Accent : OverlayTheme::Text, vals[i].c_str());
+        }
+        y += S(204.0f);
+        if (primaryAt("Start training", y, formW, OverlayUI::Glyph::ChevronRight))
+        {
+            DjjAuth::ClearReceipt();
+            return;
+        }
+        y += S(52.0f);
+        if (DrawGateTextButton("Sign out", ImVec2(formX, y), formW, OverlayTheme::Muted, "##gate_logout_receipt"))
+        {
+            DjjAuth::Logout(); password[0] = 0; code[0] = 0; showPassword = false; localNote.clear();
+        }
+        return;
+    }
+
+    if (auth.phase == DjjAuth::State::Phase::Checking)
+    {
+        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.5f), ImVec2(formX, y), OverlayTheme::Accent, "SESSION CHECK");
+        y += S(20.0f);
+        draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh("Checking your session..."));
+        y += S(48.0f);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.5f), ImVec2(formX, y), OverlayTheme::Text2, SunZh::Zh("Verifying your saved sign-in with DJJ Authorization Center."));
+        y += S(40.0f);
+        errorBlock(auth.lastError);
+        if (primaryAt("Retry", y, formW, OverlayUI::Glyph::Rotate)) DjjAuth::Refresh();
+        y += S(52.0f);
+        if (DrawGateTextButton("Exit application", ImVec2(formX, y), formW, OverlayTheme::Muted, "##gate_exit_checking")) DjjAuth::RequestExit();
+        return;
+    }
+
+    if (auth.phase == DjjAuth::State::Phase::Unauthenticated)
+    {
+        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.5f), ImVec2(formX, y), OverlayTheme::Accent, "DJJ TRAINING PLATFORM");
+        y += S(16.0f);
+        draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh("Sign in to DJJ"));
+        y += S(38.0f);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.5f), ImVec2(formX, y), OverlayTheme::Text2, SunZh::Zh("Sign in to continue your training."));
+        y += S(32.0f);
+
+        label("Email");
+        pushFieldStyle();
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::SetNextItemWidth(formW);
+        ImGui::InputTextWithHint("##djj_email", SunZh::Zh("name@example.com"), email, sizeof(email));
+        popFieldStyle();
+        y += S(48.0f);
+
+        label("Password");
+        pushFieldStyle();
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::SetNextItemWidth(formW);
+        const ImGuiInputTextFlags passFlags = (showPassword ? 0 : ImGuiInputTextFlags_Password) | ImGuiInputTextFlags_EnterReturnsTrue;
+        const bool passwordEnter = ImGui::InputTextWithHint("##djj_password", SunZh::Zh("Enter password"), password, sizeof(password), passFlags);
+        popFieldStyle();
+        y += S(38.0f);
+        const bool caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
+        if (caps)
+        {
+            draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.5f), ImVec2(formX, y), OverlayTheme::Warning, SunZh::Zh("Caps Lock is on"));
+            y += S(22.0f);
+        }
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::Checkbox(SunZh::Zh("Keep me signed in on this device"), &remember);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", SunZh::Zh("Keeps the session on this Windows account. Do not use on a shared computer."));
+        ImGui::SetCursorScreenPos(ImVec2(formX + formW - S(68.0f), y - S(2.0f)));
+        if (DrawGateTextButton(showPassword ? "Hide password" : "Show password", ImVec2(formX + formW - S(72.0f), y), S(72.0f), OverlayTheme::Text2, "##toggle_pw")) showPassword = !showPassword;
+        y += S(36.0f);
+
+        if (!auth.lastError.empty())
+        {
+            errorBlock(auth.lastError);
+        }
+        else if (showCreateInfo)
+        {
+            errorBlock(SunZh::Zh("Accounts are issued by the administrator. Ask your administrator for an account."));
+        }
+        else if (!localNote.empty()) errorBlock(localNote);
+
+        auto doLogin = [&]()
+        {
+            DjjAuth::ClearError(); localNote.clear();
+            if (email[0] == '\0') { localNote = SunZh::Zh("Please enter your email address."); return; }
+            if (password[0] == '\0') { localNote = SunZh::Zh("Please enter your password."); return; }
+            DjjAuth::Login(email, password, remember);
+        };
+        if (primaryAt("Sign in", y, formW, OverlayUI::Glyph::ChevronRight) || passwordEnter)
+        {
+            doLogin();
+            if (auth.phase == DjjAuth::State::Phase::ActivationRequired) { code[0] = 0; preview = {}; previewFor.clear(); }
+            return;
+        }
+        y += S(50.0f);
+        if (secondaryAt("Create account", ImVec2(formX, y), ImVec2(S(136.0f), S(34.0f)))) { showCreateInfo = !showCreateInfo; }
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.5f), ImVec2(formX + S(150.0f), y + S(8.0f)), OverlayTheme::Muted, SunZh::Zh("Already have a code? Sign in to redeem."));
+        y += S(44.0f);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.0f), ImVec2(formX, y), OverlayTheme::Muted, SunZh::Zh("Forgot password? Contact an administrator to reset it."));
+        y += S(30.0f);
+        if (DrawGateTextButton("Exit application", ImVec2(formX, y), formW, OverlayTheme::Muted, "##gate_exit_login")) DjjAuth::RequestExit();
+        return;
+    }
+
+    // ActivationRequired
+    draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.5f), ImVec2(formX, y), OverlayTheme::Accent, "TRAINING LICENSE");
+    y += S(16.0f);
+    draw->AddText(OverlayFonts::Title ? OverlayFonts::Title : ImGui::GetFont(), S(26.0f), ImVec2(formX, y), OverlayTheme::Text, SunZh::Zh("Activate training access"));
+    y += S(38.0f);
+    const std::string greeting = std::string(SunZh::Zh("Signed in as ")) + (auth.displayName.empty() ? auth.email : auth.displayName);
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.0f), ImVec2(formX, y), OverlayTheme::Text2, greeting.c_str());
+    y += S(26.0f);
+    const std::string reasonText = GateReasonLabel(auth.reason);
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.0f), ImVec2(formX, y), auth.reason == "none" || auth.reason.empty() ? OverlayTheme::Muted : OverlayTheme::Warning, reasonText.c_str());
+    y += S(26.0f);
+    if (!auth.planName.empty())
+    {
+        const std::string licLine = std::string(SunZh::Zh("Plan: ")) + auth.planName + " · " + SunZh::Zh("Expires: ") + FormatBeijingTime(auth.expiresAt);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.0f), ImVec2(formX, y), OverlayTheme::Muted, licLine.c_str());
+        y += S(26.0f);
+    }
+    y += S(8.0f);
+
+    const bool blocked = auth.reason == "device_limit" || auth.reason == "device_unbound" || auth.reason == "account_restricted";
+    if (!blocked)
+    {
+        label("Activation code");
+        pushFieldStyle();
+        ImGui::SetCursorScreenPos(ImVec2(formX, y));
+        ImGui::SetNextItemWidth(formW - S(142.0f));
+        const bool codeEdited = ImGui::InputTextWithHint("##djj_code", "DJJ-XXXXX-XXXXX-XXXXX-XXXXX", code, sizeof(code), ImGuiInputTextFlags_CharsUppercase);
+        if (codeEdited) { DjjAuth::ClearError(); localNote.clear(); if (previewFor != code) { preview = {}; } }
+        popFieldStyle();
+        if (secondaryAt("Paste", ImVec2(formX + formW - S(104.0f), y), ImVec2(S(50.0f), S(34.0f))))
+        {
+            const char* clip = ImGui::GetClipboardText();
+            if (clip) { std::strncpy(code, clip, sizeof(code) - 1); code[sizeof(code) - 1] = '\0'; for (char* p = code; *p; ++p) *p = static_cast<char>(std::toupper(static_cast<unsigned char>(*p))); preview = {}; DjjAuth::ClearError(); }
+        }
+        if (secondaryAt("Clear", ImVec2(formX + formW - S(48.0f), y), ImVec2(S(48.0f), S(34.0f)))) { code[0] = 0; preview = {}; previewFor.clear(); DjjAuth::ClearError(); }
+        y += S(46.0f);
+        if (previewFor != code) { preview = {}; }
+        if (!preview.valid)
+        {
+            if (primaryAt("Check activation code", y, formW, OverlayUI::Glyph::None))
+            {
+                DjjAuth::ClearError(); localNote.clear();
+                if (code[0] == '\0') localNote = SunZh::Zh("Please enter an activation code.");
+                else if (!DjjAuth::PreviewCode(code, preview)) { /* auth.lastError is shown below */ }
+                else
+                {
+                    previewFor = code;
+                    if (!preview.valid) localNote = preview.message;
+                }
+            }
+            y += S(50.0f);
+            errorBlock(auth.lastError.empty() ? localNote : auth.lastError);
+        }
+        else
+        {
+            draw->AddRectFilled(ImVec2(formX, y), ImVec2(formX + formW, y + S(96.0f)), OverlayTheme::Mix(OverlayTheme::PanelBg, OverlayTheme::Accent, 0.05f), S(8.0f));
+            draw->AddRect(ImVec2(formX, y), ImVec2(formX + formW, y + S(96.0f)), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.30f), S(8.0f), 0, 1.0f);
+            draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.0f), ImVec2(formX + S(14.0f), y + S(12.0f)), OverlayTheme::Text, (preview.planName + " · " + std::to_string(preview.durationDays) + " " + SunZh::Zh("days")).c_str());
+            draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.5f), ImVec2(formX + S(14.0f), y + S(38.0f)), OverlayTheme::Text2, (std::string(SunZh::Zh("Expected expiry: ")) + FormatBeijingTime(preview.expectedExpiry)).c_str());
+            draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.0f), ImVec2(formX + S(14.0f), y + S(62.0f)), OverlayTheme::Muted, (std::string(SunZh::Zh("Card tail: ")) + preview.cardTail + " · " + (preview.isRenewal ? SunZh::Zh("Renews from current expiry") : SunZh::Zh("Starts a new license"))).c_str());
+            y += S(108.0f);
+            if (primaryAt(preview.isRenewal ? "Confirm renewal" : "Confirm activation", y, formW, OverlayUI::Glyph::Check))
+            {
+                DjjAuth::ClearError(); localNote.clear();
+                DjjAuth::Receipt receipt;
+                if (DjjAuth::RedeemCode(code, receipt)) { code[0] = 0; preview = {}; previewFor.clear(); return; }
+            }
+            y += S(50.0f);
+            if (DrawGateTextButton("Change activation code", ImVec2(formX, y), formW, OverlayTheme::Text2, "##change_code")) { preview = {}; previewFor.clear(); }
+            y += S(26.0f);
+            errorBlock(auth.lastError);
+        }
+    }
+    else
+    {
+        // Device/account blocks: explain the next step without inviting another code.
+        errorBlock(GateReasonLabel(auth.reason));
+        if (auth.reason == "device_limit" || auth.reason == "device_unbound")
+        {
+            if (primaryAt("Sign in again on this device", y, formW, OverlayUI::Glyph::Rotate)) { DjjAuth::Logout(); password[0] = 0; return; }
+            y += S(50.0f);
+        }
+    }
+    y = std::max(y, ca.y + cardH - S(56.0f));
+    if (DrawGateTextButton("Sign out", ImVec2(formX, y), formW, OverlayTheme::Muted, "##gate_logout")) { DjjAuth::Logout(); password[0] = 0; code[0] = 0; preview = {}; previewFor.clear(); localNote.clear(); }
+}
+
 static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
 {
     if (!g_overlayVisible || !g_pSwapChain || !g_pd3dDeviceContext || !g_mainRenderTargetView ||
@@ -2044,8 +2443,18 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 
+    DjjAuth::Initialize();
+    DjjAuth::Tick();
+    if (DjjAuth::ExitRequested()) shouldExit = true;
+    const bool djjGate = (!g_overlayPreview || g_djjLoginPreview) && (DjjAuth::NeedsGate() || DjjAuth::Get().hasReceipt);
     {
         std::lock_guard<std::mutex> lock(configMutex);
+        if (djjGate)
+        {
+            DrawDjjLoginGateScreen();
+        }
+        else
+        {
 
         if (g_overlayPreview)
         {
@@ -2221,6 +2630,7 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
 
         if (allowConfigSave)
             OverlayConfig_TrySave();
+        }
     }
 
     ImGui::End();
@@ -2249,6 +2659,7 @@ void OverlayThread()
     if (!CreateOverlayWindow())
     {
         std::cout << "[Overlay] Can't create overlay window!" << std::endl;
+        shouldExit = true;
         return;
     }
 
@@ -2406,6 +2817,18 @@ void OverlayThread()
 void OverlayPreview()
 {
     g_overlayPreview = true;
+    g_djjLoginPreview = false;
+    DjjAuth::SetBypass(true);
+    NodeEditor_SetPreview(true);
+    config.overlay_exclude_from_capture = false;
+    OverlayThread();
+}
+
+void OverlayLoginPreview()
+{
+    g_overlayPreview = true;
+    g_djjLoginPreview = true;
+    DjjAuth::SetPreviewLogin(true);
     NodeEditor_SetPreview(true);
     config.overlay_exclude_from_capture = false;
     OverlayThread();

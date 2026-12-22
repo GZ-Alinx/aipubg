@@ -178,3 +178,12 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Added config profile export/import: single .pubgprofile file bundling config.ini + node_graphs.ini (aim, recoil, detection, UI). Import validates, backs up current files, imports graph + config, persists.
 - New defaults and "Restore stable base parameters (screenshot baseline)" preset from the stable 2026-12-22 screenshot: aim speed .03, deadzone 8, axis multipliers 1.33/1.20, body/head offset .27, missed 7, lock on, lookahead .01, Kalman on, recoil 1.4, hold .3, confidence .90, boxes off, body-only aim, etc. See docs/stable_base_profile.md.
 - Removed docs/model of the aborted scope-recognition line.
+
+
+## v0.18.23 GUI redesign (Direction A)
+- Replaced the horizontal top tabs with a 46px custom titlebar (brand, version, loaded/paused state, minimize/maximize/close) and a 176px left sidebar with the existing four pages, a bottom Configuration profiles card (export/import) and a collapsible icon-only mode.
+- Rebuilt Basic Settings as two-column grouped panels: Aim, Tracking & prediction, Recoil, Recognition, Weapon & scope, Magnification & weapon multipliers, Ammo guard, Display, Safety, Auto shoot & trigger buttons. All config and node-graph bindings were preserved.
+- Added shared component layer (overlay/ui_theme.h, overlay/ui_sections.h): dark-blue tokens; custom switch toggles; slider rows with direct numeric input, instrument ticks, hover/drag states; dual-column slider rows; unified combo/button/panel/header renderers and vector glyphs. New fonts: Microsoft YaHei UI, bold/title weights, Consolas numbers. ImGui style rebuilt for the cold palette.
+- Header actions: Restore stable baseline and Apply & save. Sidebar profile card: Export/Import profile; successful actions show a toast. Quick Start instructions updated to the new layout and stable baseline values.
+- Default window is now 960x680; the old untouched 720x680 default migrates automatically. Narrow windows auto-collapse the sidebar and drop to a single settings column. Runtime UI scale still scales layout and fonts.
+- Verification: GitHub Windows build + CTest 7/7 passed; screenshot workflow verified F12 toggle, F10 recovery, F9 emergency pause, sidebar page navigation, sidebar collapse, and the primary page at 960x680.

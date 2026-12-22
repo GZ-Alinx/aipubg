@@ -1,6 +1,7 @@
 #define _WINSOCKAPI_
 #include <winsock2.h>
 #include <Windows.h>
+#include "overlay/djj_auth.h"
 
 #include <algorithm>
 #include <array>
@@ -621,6 +622,15 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
     while (!shouldExit)
     {
+        // License gate: the caller starts this worker only after login, and a
+        // revoked/expired/revalidated session stops all mouse output here.
+        if (!DjjAuth::IsLicensed())
+        {
+            mouseThread.clearFuturePositions();
+            mouseThread.resetPrediction();
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            continue;
+        }
         bool hasNewDetection = false;
         int detectionResolution = 0;
         int aimDeadzonePx = 0;

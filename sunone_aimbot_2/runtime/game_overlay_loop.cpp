@@ -4,6 +4,7 @@
 #endif
 #include <winsock2.h>
 #include <Windows.h>
+#include "overlay/djj_auth.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -235,6 +236,11 @@ void gameOverlayRenderLoop()
     RECT previous{};bool hasBounds=false;
     while(!gameOverlayShouldExit.load())
     {
+        if(!DjjAuth::IsLicensed())
+        {
+            if(gameOverlayPtr){for(auto& entry:images)unload(entry.second);images.clear();demos.clear();gameOverlayPtr->Stop();delete gameOverlayPtr;gameOverlayPtr=nullptr;}
+            hasBounds=false;std::this_thread::sleep_for(std::chrono::milliseconds(50));continue;
+        }
         auto packets=NodeVision::overlayPackets();
         if(packets.empty()||detectionBuffer.isPaused())
         {

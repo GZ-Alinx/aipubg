@@ -34,6 +34,7 @@
 #include "runtime/thread_loops.h"
 #include "benchmarks/provider_benchmark.h"
 #include "overlay/node_editor.h"
+#include "overlay/djj_auth.h"
 #include "nodes/vision_runtime.h"
 
 #ifdef USE_CUDA
@@ -232,6 +233,12 @@ int main(int argc, char** argv)
         OverlayPreview();
         return 0;
     }
+    // Design/screenshot preview of the login gate; no capture, input or real account needed.
+    if (argc > 1 && std::string(argv[1]) == "--djj-login-preview")
+    {
+        OverlayLoginPreview();
+        return 0;
+    }
 
     NodeVision::syncCaptureConfiguration();
 
@@ -337,6 +344,21 @@ int main(int argc, char** argv)
             }
         }
 
+        // Show the DJJ login/activation gate before any capture, inference or
+        // input worker exists. The overlay thread is the login window here;
+        // the rest of the app starts only after a server-validated license.
+        DjjAuth::Initialize();
+        std::thread overlayThread = StartThreadGuarded("OverlayThread", [] {
+            OverlayThread();
+            });
+        while (!shouldExit && !DjjAuth::IsLicensed())
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (shouldExit)
+        {
+            overlayThread.join();
+            return 0;
+        }
+
         createInputDevices();
 
         MouseThread mouseThread(config.detection_resolution,activeMouseInputOwner.get());
@@ -392,10 +414,6 @@ int main(int argc, char** argv)
         std::thread mouseMovThread = StartThreadGuarded("MouseThread", [&mouseThread] {
             mouseThreadFunction(mouseThread);
             });
-        std::thread overlayThread = StartThreadGuarded("OverlayThread", [] {
-            OverlayThread();
-            });
-
         gameOverlayShouldExit.store(false);
         gameOverlayThread = StartThreadGuarded("GameOverlay", [] {
             gameOverlayRenderLoop();

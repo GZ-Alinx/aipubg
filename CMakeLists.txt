@@ -291,6 +291,7 @@ set(AIMBOT_SOURCES
     "${SRC_DIR}/overlay/draw_stats.cpp"
     "${SRC_DIR}/overlay/Game_overlay.cpp"
     "${SRC_DIR}/overlay/overlay.cpp"
+    "${SRC_DIR}/overlay/djj_auth.cpp"
     "${SRC_DIR}/runtime/thread_loops_shared.cpp"
     "${SRC_DIR}/runtime/mouse_thread_loop.cpp"
     "${SRC_DIR}/runtime/game_overlay_loop.cpp"
@@ -377,6 +378,7 @@ target_include_directories(ai PRIVATE
     "${SRC_DIR}/modules/stb"
     "${SRC_DIR}/modules/imgui-1.92.8"
     "${SRC_DIR}/modules/imgui-1.92.8/backends"
+    "${AIMBOT_PACKAGES_DIR}/nlohmann.json.3.11.3/build/native/include"
 )
 
 target_compile_definitions(ai PRIVATE
@@ -448,6 +450,9 @@ target_link_libraries(ai PRIVATE
     setupapi
     WindowsApp
     advapi32
+    winhttp
+    bcrypt
+    crypt32
 )
 
 if(NOT AIMBOT_USE_CUDA)
@@ -577,6 +582,7 @@ if(BUILD_TESTING)
         "${SRC_DIR}/mouse/mouse.cpp"
         "${SRC_DIR}/mouse/AimbotTarget.cpp"
         "${SRC_DIR}/runtime/mouse_thread_loop.cpp"
+        "${SRC_DIR}/overlay/djj_auth.cpp"
         "${SRC_DIR}/config/config.cpp"
         "${SRC_DIR}/detector/detection_buffer.cpp"
         "${SRC_DIR}/nodes/node_graph.cpp"
@@ -591,10 +597,12 @@ if(BUILD_TESTING)
         "${SRC_DIR}/detector"
         "${SRC_DIR}/include"
         "${SRC_DIR}/mouse"
+        "${SRC_DIR}/overlay"
         "${AIMBOT_OPENCV_INCLUDE_DIR}"
+        "${AIMBOT_PACKAGES_DIR}/nlohmann.json.3.11.3/build/native/include"
     )
     target_compile_definitions(input_runtime_tests PRIVATE UNICODE _UNICODE _CONSOLE)
-    target_link_libraries(input_runtime_tests PRIVATE "${AIMBOT_OPENCV_LIBRARY}")
+    target_link_libraries(input_runtime_tests PRIVATE "${AIMBOT_OPENCV_LIBRARY}" winhttp bcrypt crypt32)
     if(MSVC)
         set_target_properties(input_runtime_tests PROPERTIES
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

@@ -24,6 +24,7 @@ extern HWND g_hwnd;
 
 void OverlayThread();
 void OverlayPreview();
+void OverlayLoginPreview();
 OverlayWindowGeometry::Mode Overlay_GetWindowMode();
 void Overlay_ToggleMaximized();
 void Overlay_ToggleFullscreen();

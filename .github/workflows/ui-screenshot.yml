@@ -23,6 +23,53 @@ jobs:
           Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.23-prebuilt" | Select-Object Name,Length
           Get-ChildItem C:\Windows\Fonts -Filter 'msyh*' -ErrorAction SilentlyContinue | Select-Object Name
 
+      - name: Capture DJJ login gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.23-prebuilt'
+          $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -ArgumentList '--djj-login-preview' -WorkingDirectory $app -PassThru
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class WL {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+          }
+          "@
+          $deadline = (Get-Date).AddSeconds(30)
+          $handle = [IntPtr]::Zero
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (-not $proc) { throw 'ai.exe exited before showing the DJJ login window' }
+            $proc.Refresh()
+            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $handle = $proc.MainWindowHandle; break }
+          }
+          if ($handle -eq [IntPtr]::Zero) { throw 'DJJ login window was not created' }
+          [WL]::ShowWindow($handle, 5) | Out-Null
+          [WL]::SetForegroundWindow($handle) | Out-Null
+          Start-Sleep -Seconds 3
+          $r = New-Object WL+RECT
+          [WL]::GetWindowRect($handle, [ref]$r) | Out-Null
+          $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
+          Write-Host "LOGIN_WINDOW rect=$($r.Left),$($r.Top) size=${w}x${h}"
+          $bmp = New-Object System.Drawing.Bitmap $w, $h
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+          $g.Dispose()
+          $shot = Join-Path $out 'djj-login.png'
+          $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+          Write-Host "Saved DJJ login screenshot $shot"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+
       - name: Launch preview and capture window
         shell: pwsh
         run: |
