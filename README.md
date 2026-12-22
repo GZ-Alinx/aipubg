@@ -9,14 +9,14 @@
 
 打开 **[Releases](https://github.com/GZ-Alinx/sunone2-pubg-cn/releases/latest)**，下载：
 
-**`pubg-assist-v0.18.20-prebuilt-win64.zip`（约 59MB）**
+**`pubg-assist-v0.18.21-prebuilt-win64.zip`（约 59MB）**
 
-1. 解压到任意路径，例如 `M:\pubg-v0.18.20-prebuilt`。
+1. 解压到任意路径，例如 `M:\pubg-v0.18.21-prebuilt`。
 2. 双击 `Start_AI.bat`（或 `ai.exe`）。
 3. 按 `Home` 打开菜单。
 
 已带 `ai.exe`、模型、OpenCV、DirectML/ONNX Runtime 和 VC 运行库。**不需要 Visual Studio / CMake / Ninja，也不用联网下载依赖。**
-SHA-256：`66a065a16053ea1572231615e04662d6d40495721930e3274468451da83fc088`
+SHA-256：`7f482e751297dc615e973a7e545be51aab401cfa30f209416f9c4610643550cb`
 
 如果预编译包提示缺 DLL：
 
@@ -27,7 +27,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 ## 从源码自己构建（可选）
 
-下载 `pubg-assist-v0.18.20-scope-auto-4x-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
+下载 `pubg-assist-v0.18.21-validation-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
 
 1. 安装 Visual Studio Build Tools 的 C++ 工作负载和 CMake/Ninja：
    ```powershell
@@ -66,7 +66,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 第一次编译需要几分钟。成功后脚本会把模型复制到 `build\dml\Release\models` 并启动 `ai.exe`。按 `Home` 打开中文菜单。
 
-## 当前版本（v0.18.20）
+## 当前版本（v0.18.21）
 
 - 左侧只保留 4 个页面：基本设置、输入设备、快捷键、使用提示（必读）
 - 基本设置直接修改自瞄、压枪、识别、自动开火参数，不再显示节点流程图
@@ -89,6 +89,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 - v0.18.18 优化与安全配置：F10 强制恢复控制台（录屏/云桌面可见、不透明度255、界面缩放1.0、窗口居中置前），F12 重新打开时也会自动恢复录屏可见；F9 紧急暂停输出并调出控制台，顶部显示「已暂停」，F3/恢复输出按钮继续；默认开启「仅 PUBG 在前台时输出」；基本设置新增界面缩放、目标丢失后压枪保持秒数；F9/F10 可在快捷键页改键。说明见 docs/safety_recovery.md
 - v0.18.19 武器与倍镜：新增武器 HUD 图标自动识别（自动步枪/连狙/栓狙，置信度默认90%才切换，否则保留上一档）；新增连狙/栓狙瞄准速度与压枪倍率、左右/上下瞄准速度分别调、身体/头部瞄准点 Y 偏移；新增手动倍镜档位及每档压枪倍率（2x1.69、3x2.46、4x3.27、6x4.9、8x6.5，公开数据先验可调）。倍镜自动识别未做（HUD无倍镜文字/准星模板不足，避免误切）；详见 docs/weapon_scope_recognition.md
 - v0.18.20 4x 倍镜开镜自动识别：仅在 ADS 时跑 0.78MB 灰度小模型识别 4x，置信度默认≥90%且连续2次命中才采用；松开开镜/低置信度回退手动「当前倍镜」。3x 及其他倍镜继续手动（3x 自动跨视频验证不稳定）；背包图标/罗盘方案评估后未采用。详见 docs/scope_auto_4x.md
+- v0.18.21 倍镜识别真实视频验证+重训：下载多个公开YouTube实机/教学录像，人工确认开镜倍镜后重训；M416真实4x留出高置信召回 1/28→23/28；8x视频高置信误判3x 42/124→0/124；8x/2x/红点/全息/6x高置信4x误判0。3x自动仍未启用，重叠加层/部分雪地仍会漏。来源和验证对比见 docs/scope_validation_real_sources.md
 - Windows CI 的 CTest 7/7 通过
 
 完整修复历史和许可说明见 `FORK_NOTES.md`、`README_CN.txt`、`LICENSE`、`THIRD_PARTY_NOTICES.md`。
