@@ -260,8 +260,8 @@ bool ApplyStableBaseline(std::string& message)
     const auto kind = [](NodeGraph::NodeKind value) { return static_cast<int>(value); };
     bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", 0.03, "max_speed", 0.03, message);
     if (ok) ok = NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, 1.0, message);
-    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 7.0, message);
-    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.01, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 1.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.10, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", 1.0, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", 0.90, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", 1.0, message);
@@ -273,14 +273,14 @@ bool ApplyStableBaseline(std::string& message)
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b_enabled", 0.0, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "class_id", config.class_head, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "enabled", 0.0, message);
-    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", 0.27, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", 0.43731778860092163, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", 0.27, message);
     if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", 0.0, message);
     if (!ok) return false;
     // Snapshot values from the 2026-12-22 stable setup. The node graph is set
     // above; keep the config mirror and runtime-only fields in sync.
     config.disable_headshot = true;
-    config.body_y_offset = 0.27f;
+    config.body_y_offset = 0.43731778860092163f;
     config.head_y_offset = 0.27f;
     config.auto_aim = false;
     config.tracker_enabled = true;
@@ -289,7 +289,7 @@ bool ApplyStableBaseline(std::string& message)
     config.minSpeedMultiplier = 0.03f;
     config.maxSpeedMultiplier = 0.03f;
     config.aim_deadzone_px = 8;
-    config.aim_speed_x_multiplier = 1.33f;
+    config.aim_speed_x_multiplier = 1.34f;
     config.aim_speed_y_multiplier = 1.20f;
     config.aim_speed_dmr_multiplier = 1.0f;
     config.aim_speed_bolt_multiplier = 1.0f;
@@ -304,7 +304,7 @@ bool ApplyStableBaseline(std::string& message)
     config.scope_recoil_8x = 6.50f;
     config.weapon_recoil_dmr = 1.0f;
     config.weapon_recoil_bolt = 1.0f;
-    config.predictionInterval = 0.01f;
+    config.predictionInterval = 0.10f;
     config.kalman_enabled = true;
     config.easynorecoil = true;
     config.easynorecoilstrength = 1.4f;
@@ -322,6 +322,8 @@ bool ApplyStableBaseline(std::string& message)
     config.overlay_opacity = 255;
     config.overlay_ui_scale = 1.0f;
     config.overlay_exclude_from_capture = false;
+    config.overlay_x = 10;
+    config.overlay_y = 147;
     config.button_targeting = {"RightMouseButton"};
     config.button_zoom = {"RightMouseButton"};
     config.button_shoot = {"LeftMouseButton"};
@@ -699,6 +701,7 @@ void draw_simple_settings()
             report(ok, message);
             if (ok) recoilDirty = false;
         }
+        OverlayUI::TextRow(SunZh::Zh("Default recoil strength is only used when the recognized gun has no per-weapon profile; per-gun guns ignore it completely."), OverlayTheme::Muted, 42.0f);
         float recoilHold = std::clamp(config.recoil_target_hold_sec, 0.0f, 10.0f);
         if (OverlayUI::SliderFloatRow("Recoil hold after target loss|seconds", &recoilHold, 0.0f, 10.0f, "%.1f", "##value"))
         {

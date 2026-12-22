@@ -296,11 +296,11 @@ void migrateLegacySettings(Workspace& workspace, const Config& config, bool seed
                 break;
             default: break;
             }
-            // Stable 2026-12-22 base: lock the current target and keep it for
-            // up to 7 missed frames (node-only values; no legacy config key).
+            // Stable 2026-12-23 profile: lock the current target and keep it
+            // for up to 1 missed frame (node-only value; no legacy config key).
             if (seedDefaults && node.kind == NodeKind::TrackDetections)
             {
-                set("max_missed_frames", 7);
+                set("max_missed_frames", 1);
                 node.inputValues[1] = 1.0;
             }
         }

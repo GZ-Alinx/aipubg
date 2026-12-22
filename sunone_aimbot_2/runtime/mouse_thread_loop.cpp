@@ -633,6 +633,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
     int recognizedWeaponClass = -1;
     std::string recognizedWeaponCode;
     std::string lastLoggedWeaponCode;
+    std::string lastFallbackLoggedCode;
     std::chrono::steady_clock::time_point lastWeaponHudSample{};
     std::chrono::steady_clock::time_point lastWeaponHudWarn{};
     std::string recoilPatternCode;
@@ -691,6 +692,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         float recoilGameAdsSensitivity = 50.0f;
         float recoilGameScopeSensitivity = 50.0f;
         float recoilGameVerticalMultiplier = 1.0f;
+        float recoilFallbackStrength = 1.4f;
         int weaponProfile = 0;
         int scopeProfile = 1;
         float aimSpeedXMult = 1.0f, aimSpeedYMult = 1.0f;
@@ -709,13 +711,13 @@ void mouseThreadFunction(MouseThread& mouseThread)
             safetyForegroundOnly = config.safety_foreground_only;
             recoilTargetHoldSec = config.recoil_target_hold_sec;
             weaponAutoRecognize = config.weapon_auto_recognize;
-            weaponConfidenceThreshold = config.weapon_confidence_threshold;
             recoilPatternEnabled = config.recoil_pattern_enabled;
             recoilPatternStrength = config.recoil_pattern_strength;
             recoilFollowAim = config.recoil_follow_aim;
             recoilGameAdsSensitivity = config.recoil_game_ads_sensitivity;
             recoilGameScopeSensitivity = config.recoil_game_scope_sensitivity;
             recoilGameVerticalMultiplier = config.recoil_game_vertical_multiplier;
+            recoilFallbackStrength = std::clamp(config.easynorecoilstrength, 0.0f, 20.0f);
             weaponProfile = config.weapon_profile;
             scopeProfile = config.scope_profile;
             aimSpeedXMult = config.aim_speed_x_multiplier;
@@ -1290,20 +1292,43 @@ void mouseThreadFunction(MouseThread& mouseThread)
             recoilPatternNextAt = 0.0;
             recoilPatternAccX = 0.0;
             recoilPatternAccY = 0.0;
-            const double scaledRecoilStrength = actions.recoilStrength * recoilMultiplier;
+            // Default/legacy recoil is a FALLBACK ONLY for guns that have no
+            // per-weapon profile. Guns with a profile never reach this branch
+            // (activePattern above handles them, ignoring this strength and
+            // the class/scope multipliers entirely).
+            // The user's profile sets RecoilStrength=0 to keep per-gun data
+            // clean; for no-profile guns fall back to the built-in default
+            // strength (config easynorecoilstrength, 1.4) instead of doing
+            // nothing. If a positive node strength is set, it is used here too.
+            const bool usingDefaultFallback = recoilPatternEnabled && actions.recoilStrength <= 1e-6;
+            const double effectiveRecoilStrength = usingDefaultFallback
+                ? static_cast<double>(recoilFallbackStrength) : actions.recoilStrength;
+            const double scaledRecoilStrength = effectiveRecoilStrength * recoilMultiplier;
+            if (usingDefaultFallback && scaledRecoilStrength != 0 && lastFallbackLoggedCode != recognizedWeaponCode)
+            {
+                lastFallbackLoggedCode = recognizedWeaponCode;
+                std::cerr << "[RecoilFallback] " << (recognizedWeaponCode.empty() ? "(unknown weapon)" : recognizedWeaponCode)
+                          << " has no per-gun profile; using default recoil strength=" << effectiveRecoilStrength
+                          << " (pattern strength does not apply here)\n";
+            }
             if (recoilFollowAimAllowed && !ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently &&
                 std::isfinite(scaledRecoilStrength) && scaledRecoilStrength != 0)
             {
-                // Legacy fixed-strength recoil (also used as fallback for weapons
-                // without a pattern profile, e.g. DMR/bolt-action/unknown HUD).
+                // Legacy fixed-strength recoil (fallback for weapons without a
+                // per-weapon profile, e.g. M16/Mk47/DMR/bolt/unknown HUD).
                 // Device counts are integers. Carry sub-count strength between
                 // active ticks instead of truncating each tick's movement to zero.
                 // The aim speed axis scales do not touch the recoil branch.
                 recoilRemainder += std::clamp(scaledRecoilStrength, -1000.0, 1000.0);
                 const int compensation = static_cast<int>(recoilRemainder);
                 recoilRemainder -= compensation;
-                const double pixelsPerCount=actions.recoilPixelDeltaY/actions.recoilStrength;
-                mouseThread.dispatchGraphRecoil(compensation,pixelsPerCount);
+                double pixelsPerCount = 1.0;
+                if (std::abs(actions.recoilStrength) > 1e-6)
+                {
+                    const double candidate = actions.recoilPixelDeltaY / actions.recoilStrength;
+                    if (std::isfinite(candidate) && candidate > 0.0) pixelsPerCount = candidate;
+                }
+                mouseThread.dispatchGraphRecoil(compensation, pixelsPerCount);
             }
             else
                 recoilRemainder = 0.0;

@@ -112,3 +112,12 @@ vsmScale    = 1 / 垂直灵敏度倍率
 - 逐枪切换现在由 HUD 识别的具体 code 驱动；门限改为 `margin >= 0.08` + 最低相似度 0.55，标准坐标失败后在 ±180/±60 参考像素内搜索（防 HUD 缩放偏移）；同枪型换枪也写入 `[WeaponHUD]` 日志。
 - 「压枪」区显示当前识别枪与弹道状态（`当前压枪弹道：m416 · 待机/触发中`）；未覆盖的枪显示固定回退。设置页已移除灵敏度/置信度滑块，只保留 `弹道压枪强度` 比例；基准灵敏度（ADS 50 / 倍镜 50 / 垂直 1.0）与逐枪数据内置。
 - 「人物识别区域」新增大小滑块（240–1280 px，默认 320），对应 CaptureSource 的 detection_resolution（居中方形采集区域）。
+
+## 2026-12-23 默认压枪只用于无专属弹道的枪
+
+- 新稳定配置（用户 `pubg_assist_stable_v2.pubgprofile`）把图里的 `RecoilStrength` 设为 0；该配置已随包放在 `profiles/`。
+- 规则明确为：
+  - **有专属弹道（23 把）**：只用逐枪数据 × `弹道压枪强度`；不叠加 `压枪强度`、默认回退、倍镜/枪型倍率（这些“其余地方不生效”）。
+  - **没有专属弹道**（M16、Mk47、连狙/栓狙/霰弹枪，或 HUD 未识别 code）：走旧的默认压枪（需要 targetSeenRecently + `recoil_target_hold_sec`），强度使用节点值；当节点值为 0（用户新 profile 的情况）时，自动使用 `easynorecoilstrength`（默认 1.4）作为**默认回退强度**。控制台打印 `[RecoilFallback] ... using default recoil strength=1.4`。
+  - 默认回退仍乘旧的枪型/倍镜倍率；逐枪分支不使用这些倍率。
+- 新默认/恢复稳定基准参考用户 profile：aim_speed_x=1.34、body_y_offset=0.43731778860092163、lookahead=0.10、max_missed_frames=1、overlay_x=10、overlay_y=147；稳定基准的 RecoilStrength 为 1.4（仅回退；逐枪不用）。`profiles/pubg_assist_stable_v2.pubgprofile` 可直接在配置档案导入，内容保持用户导出的原样。

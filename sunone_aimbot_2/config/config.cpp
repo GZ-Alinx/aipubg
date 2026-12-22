@@ -71,7 +71,7 @@ bool Config::loadConfig(const std::string& filename)
 
         // Target
         disable_headshot = true;
-        body_y_offset = 0.27f;
+        body_y_offset = 0.43731778860092163f;
         head_y_offset = 0.27f;
         auto_aim = false;
         tracker_enabled = true;
@@ -84,7 +84,7 @@ bool Config::loadConfig(const std::string& filename)
         minSpeedMultiplier = 0.03f;
         maxSpeedMultiplier = 0.03f;
         aim_deadzone_px = 8;
-        aim_speed_x_multiplier = 1.33f;
+        aim_speed_x_multiplier = 1.34f;
         aim_speed_y_multiplier = 1.20f;
         aim_speed_dmr_multiplier = 1.0f;
         aim_speed_bolt_multiplier = 1.0f;
@@ -100,7 +100,7 @@ bool Config::loadConfig(const std::string& filename)
         weapon_recoil_dmr = 1.0f;
         weapon_recoil_bolt = 1.0f;
 
-        predictionInterval = 0.01f;
+        predictionInterval = 0.10f;
         prediction_futurePositions = 20;
         draw_futurePositions = true;
         kalman_enabled = true;
@@ -230,8 +230,8 @@ bool Config::loadConfig(const std::string& filename)
         overlay_sidebar_collapsed = false;
         local_mcp_enabled = true;
         overlay_exclude_from_capture = false;
-        overlay_x = 0;
-        overlay_y = 0;
+        overlay_x = 10;
+        overlay_y = 147;
         overlay_width = 960;
         overlay_height = 680;
 
@@ -423,7 +423,7 @@ bool Config::loadConfig(const std::string& filename)
 
     // Target
     disable_headshot = get_bool("disable_headshot", true);
-    body_y_offset = (float)get_double("body_y_offset", 0.27);
+    body_y_offset = (float)get_double("body_y_offset", 0.43731778860092163);
     head_y_offset = (float)get_double("head_y_offset", 0.27);
     auto_aim = get_bool("auto_aim", false);
     tracker_enabled = get_bool("tracker_enabled", true);
@@ -436,7 +436,7 @@ bool Config::loadConfig(const std::string& filename)
     minSpeedMultiplier = (float)get_double("minSpeedMultiplier", 0.03);
     maxSpeedMultiplier = (float)get_double("maxSpeedMultiplier", 0.03);
     aim_deadzone_px = (int)std::clamp<long>(get_long("aim_deadzone_px", 8), 1, 50);
-    aim_speed_x_multiplier = (float)std::clamp(get_double("aim_speed_x_multiplier", 1.33), 0.2, 3.0);
+    aim_speed_x_multiplier = (float)std::clamp(get_double("aim_speed_x_multiplier", 1.34), 0.2, 3.0);
     aim_speed_y_multiplier = (float)std::clamp(get_double("aim_speed_y_multiplier", 1.20), 0.2, 3.0);
     aim_speed_dmr_multiplier = (float)std::clamp(get_double("aim_speed_dmr_multiplier", 1.0), 0.2, 3.0);
     aim_speed_bolt_multiplier = (float)std::clamp(get_double("aim_speed_bolt_multiplier", 1.0), 0.2, 3.0);
@@ -452,7 +452,7 @@ bool Config::loadConfig(const std::string& filename)
     weapon_recoil_dmr = (float)std::clamp(get_double("weapon_recoil_dmr", 1.0), 0.0, 5.0);
     weapon_recoil_bolt = (float)std::clamp(get_double("weapon_recoil_bolt", 1.0), 0.0, 5.0);
 
-    predictionInterval = (float)get_double("predictionInterval", 0.01);
+    predictionInterval = (float)get_double("predictionInterval", 0.10);
     prediction_futurePositions = get_long("prediction_futurePositions", 20);
     draw_futurePositions = get_bool("draw_futurePositions", true);
     kalman_enabled = get_bool("kalman_enabled", true);
@@ -592,8 +592,8 @@ bool Config::loadConfig(const std::string& filename)
         overlay_opacity = 255;
         overlay_exclude_from_capture = false;
     }
-    overlay_x = get_long("overlay_x", 0);
-    overlay_y = get_long("overlay_y", 0);
+    overlay_x = get_long("overlay_x", 10);
+    overlay_y = get_long("overlay_y", 147);
     overlay_width = get_long("overlay_width", 960);
     overlay_height = get_long("overlay_height", 680);
     // v0.18.23 moved to a 960x680 two-column layout. Migrate the untouched
