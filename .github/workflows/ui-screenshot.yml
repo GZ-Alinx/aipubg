@@ -51,14 +51,16 @@ jobs:
           "@
           $deadline = (Get-Date).AddSeconds(60)
           $handle = [IntPtr]::Zero
+          $lastFound = [IntPtr]::Zero
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
             $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
             if (-not $proc) { break }
-            $h = [WND]::FindWindow('Chrome', $null)
-            if ($h -ne [IntPtr]::Zero -and [WND]::IsWindowVisible($h)) { $handle = $h; break }
+            $h = [WND]::FindWindow('Chrome', 'Chrome')
+            if ($h -eq [IntPtr]::Zero) { $h = [WND]::FindWindow('Chrome', [NullString]::Value) }
+            if ($h -ne [IntPtr]::Zero) { $lastFound = $h; if ([WND]::IsWindowVisible($h)) { $handle = $h; break } }
           }
-          Write-Host "NORMAL_STARTUP_PID=$($p.Id) HANDLE=$handle"
+          Write-Host "NORMAL_STARTUP_PID=$($p.Id) HANDLE=$handle FOUND=$lastFound VISIBLE=$([WND]::IsWindowVisible($lastFound))"
           if (Test-Path $so) { Write-Host '--- stdout ---'; Get-Content $so -Tail 80 }
           if (Test-Path $se) { Write-Host '--- stderr ---'; Get-Content $se -Tail 80 }
           Write-Host "CONFIG_EXISTS=$(Test-Path $cfg)"
