@@ -310,17 +310,43 @@ bool CallApi(const std::string& method, const std::string& path, const json* pay
     }
 }
 
+std::string JsonString(const json& object, const char* key, const std::string& fallback = {})
+{
+    // The API legitimately returns JSON null for optional license fields
+    // (plan_name/expires_at/before_expiry). Treat null as absent; converting
+    // null with nlohmann::json::value<std::string>() throws and was the cause
+    // of "登录响应格式异常" for users without an active license.
+    if (!object.is_object()) return fallback;
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null() || !it->is_string()) return fallback;
+    return it->get<std::string>();
+}
+int JsonInt(const json& object, const char* key, int fallback)
+{
+    if (!object.is_object()) return fallback;
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null() || !it->is_number()) return fallback;
+    return it->get<int>();
+}
+bool JsonBool(const json& object, const char* key, bool fallback)
+{
+    if (!object.is_object()) return fallback;
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null() || !it->is_boolean()) return fallback;
+    return it->get<bool>();
+}
+
 void ApplyUser(const json& user)
 {
-    g_state.email = user.value("email", std::string());
-    g_state.displayName = user.value("display_name", std::string());
-    g_state.accountStatus = user.value("status", std::string("active"));
+    g_state.email = JsonString(user, "email");
+    g_state.displayName = JsonString(user, "display_name");
+    g_state.accountStatus = JsonString(user, "status", "active");
     g_state.deviceBound = false;
     if (user.contains("device") && user["device"].is_object())
     {
-        g_state.deviceBound = user["device"].value("bound", false);
-        g_state.deviceLimit = user["device"].value("device_limit", 1);
-        g_state.activeDevices = user["device"].value("active_count", 0);
+        g_state.deviceBound = JsonBool(user["device"], "bound", false);
+        g_state.deviceLimit = JsonInt(user["device"], "device_limit", 1);
+        g_state.activeDevices = JsonInt(user["device"], "active_count", 0);
     }
     g_state.planName.clear();
     g_state.licenseStatus = "none";
@@ -329,14 +355,14 @@ void ApplyUser(const json& user)
     if (user.contains("license") && user["license"].is_object())
     {
         const auto& lic = user["license"];
-        g_state.planName = lic.value("plan_name", std::string());
-        g_state.licenseStatus = lic.value("status", std::string("none"));
-        g_state.expiresAt = lic.value("expires_at", std::string());
-        g_state.daysRemaining = lic.value("days_remaining", 0);
-        g_state.deviceLimit = lic.value("device_limit", g_state.deviceLimit);
+        g_state.planName = JsonString(lic, "plan_name");
+        g_state.licenseStatus = JsonString(lic, "status", "none");
+        g_state.expiresAt = JsonString(lic, "expires_at");
+        g_state.daysRemaining = JsonInt(lic, "days_remaining", 0);
+        g_state.deviceLimit = JsonInt(lic, "device_limit", g_state.deviceLimit);
     }
-    const bool licensed = user.value("licensed", false);
-    g_state.reason = user.value("reason", std::string());
+    const bool licensed = JsonBool(user, "licensed", false);
+    g_state.reason = JsonString(user, "reason");
     if (licensed && g_state.accountStatus == "active")
     {
         g_state.phase = State::Phase::Licensed;
@@ -446,7 +472,7 @@ bool Refresh()
     {
         ApplyUser(data.at("user"));
         g_state.lastError.clear();
-        g_state.serverTime = data.value("server_time", std::string());
+        g_state.serverTime = JsonString(data, "server_time");
         g_lastVerify = std::chrono::steady_clock::now();
         g_checked = true;
         return true;
@@ -480,12 +506,13 @@ bool Login(const std::string& emailInput, const std::string& password, bool reme
     if (!ok) { g_state.lastError = PrintError(error); return false; }
     try
     {
-        g_token = data.value("token", std::string());
+        g_token = JsonString(data, "token");
+        if (g_token.empty()) throw std::runtime_error("missing token");
         g_state.remember = remember;
         if (remember) SaveSession(g_token); else DeleteSavedSession();
         ApplyUser(data.at("user"));
         g_state.lastError.clear();
-        g_state.serverTime = data.value("server_time", std::string());
+        g_state.serverTime = JsonString(data, "server_time");
         g_lastVerify = std::chrono::steady_clock::now();
         g_checked = true;
         return true;
@@ -519,16 +546,16 @@ bool PreviewCode(const std::string& code, CardPreview& out)
     if (!CallApi("POST", "/api/card/preview", &payload, data, error)) { g_state.lastError = PrintError(error); return false; }
     try
     {
-        out.valid = data.value("valid", false);
-        out.sameUser = data.value("same_user", false);
-        out.code = data.value("code", data.value("message", std::string()));
-        out.message = data.value("message", std::string());
-        out.planName = data.value("plan_name", std::string());
-        out.cardTail = data.value("card_tail", std::string());
-        out.beforeExpiry = data.value("before_expiry", std::string());
-        out.expectedExpiry = data.value("expected_expiry", std::string());
-        out.durationDays = data.value("duration_days", 0);
-        out.isRenewal = data.value("is_renewal", false);
+        out.valid = JsonBool(data, "valid", false);
+        out.sameUser = JsonBool(data, "same_user", false);
+        out.code = JsonString(data, "code", JsonString(data, "message"));
+        out.message = JsonString(data, "message");
+        out.planName = JsonString(data, "plan_name");
+        out.cardTail = JsonString(data, "card_tail");
+        out.beforeExpiry = JsonString(data, "before_expiry");
+        out.expectedExpiry = JsonString(data, "expected_expiry");
+        out.durationDays = JsonInt(data, "duration_days", 0);
+        out.isRenewal = JsonBool(data, "is_renewal", false);
         return true;
     }
     catch (...) { g_state.lastError = "激活码校验结果格式异常"; return false; }
@@ -548,26 +575,26 @@ bool RedeemCode(const std::string& code, Receipt& out)
     try
     {
         out.valid = true;
-        out.duplicate = data.value("duplicate", false);
-        out.message = data.value("message", std::string());
+        out.duplicate = JsonBool(data, "duplicate", false);
+        out.message = JsonString(data, "message");
         if (data.contains("receipt") && data["receipt"].is_object())
         {
             const auto& r = data["receipt"];
-            out.receiptNo = r.value("receipt_no", std::string());
-            out.cardTail = r.value("card_tail", std::string());
-            out.planName = r.value("plan_name", std::string());
-            out.beforeExpiry = r.value("before_expiry", std::string());
-            out.afterExpiry = r.value("after_expiry", std::string());
-            out.durationDays = r.value("duration_days", 0);
+            out.receiptNo = JsonString(r, "receipt_no");
+            out.cardTail = JsonString(r, "card_tail");
+            out.planName = JsonString(r, "plan_name");
+            out.beforeExpiry = JsonString(r, "before_expiry");
+            out.afterExpiry = JsonString(r, "after_expiry");
+            out.durationDays = JsonInt(r, "duration_days", 0);
         }
         if (data.contains("license") && data["license"].is_object())
         {
             const auto& l = data["license"];
-            g_state.planName = l.value("plan_name", g_state.planName);
-            g_state.licenseStatus = l.value("status", std::string("active"));
-            g_state.expiresAt = l.value("expires_at", g_state.expiresAt);
-            g_state.daysRemaining = l.value("days_remaining", g_state.daysRemaining);
-            g_state.deviceLimit = l.value("device_limit", g_state.deviceLimit);
+            g_state.planName = JsonString(l, "plan_name", g_state.planName);
+            g_state.licenseStatus = JsonString(l, "status", "active");
+            g_state.expiresAt = JsonString(l, "expires_at", g_state.expiresAt);
+            g_state.daysRemaining = JsonInt(l, "days_remaining", g_state.daysRemaining);
+            g_state.deviceLimit = JsonInt(l, "device_limit", g_state.deviceLimit);
             if (g_state.licenseStatus == "active") { g_state.phase = State::Phase::Licensed; g_state.reason.clear(); }
             else { g_state.phase = State::Phase::ActivationRequired; g_state.reason = g_state.licenseStatus; }
         }
