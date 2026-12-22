@@ -307,6 +307,9 @@ bool ApplyStableBaseline(std::string& message)
     config.recoil_pattern_enabled = true;
     config.recoil_pattern_strength = 1.0f;
     config.recoil_follow_aim = false;
+    config.recoil_game_ads_sensitivity = 50.0f;
+    config.recoil_game_scope_sensitivity = 50.0f;
+    config.recoil_game_vertical_multiplier = 1.0f;
     config.confidence_threshold = 0.90f;
     config.auto_shoot = false;
     config.game_overlay_enabled = false;
@@ -718,6 +721,26 @@ void draw_simple_settings()
                 OverlayConfig_MarkDirty();
             }
             OverlayUI::TextRow(SunZh::Zh("Auto-switches the recoil pattern from the recognized weapon; falls back to fixed strength when unknown."), OverlayTheme::Muted, 42.0f);
+            float adsSens = std::clamp(config.recoil_game_ads_sensitivity, 1.0f, 100.0f);
+            if (OverlayUI::SliderFloatRow("Game ADS sensitivity (50 = base)", &adsSens, 1.0f, 100.0f, "%.0f", "##ads_sens"))
+            {
+                config.recoil_game_ads_sensitivity = adsSens;
+                OverlayConfig_MarkDirty();
+            }
+            float scopeSens = std::clamp(config.recoil_game_scope_sensitivity, 1.0f, 100.0f);
+            if (OverlayUI::SliderFloatRow("Current scope sensitivity (50 = base)", &scopeSens, 1.0f, 100.0f, "%.0f", "##scope_sens"))
+            {
+                config.recoil_game_scope_sensitivity = scopeSens;
+                OverlayConfig_MarkDirty();
+            }
+            float verticalSens = std::clamp(config.recoil_game_vertical_multiplier, 0.25f, 4.0f);
+            if (OverlayUI::SliderFloatRow("Vertical sensitivity multiplier (1.0 = base)", &verticalSens, 0.25f, 4.0f, "%.2f", "##vsm"))
+            {
+                config.recoil_game_vertical_multiplier = verticalSens;
+                OverlayConfig_MarkDirty();
+            }
+            OverlayUI::TextRow(SunZh::Zh("Sensitivity auto-scale uses PUBG's log slider; ADS/scope at 50 matches the measured curves."), OverlayTheme::Muted, 42.0f);
+            OverlayUI::TextRow(SunZh::Zh("Measured dataset: bare / standing / red_dot 1x. 2x+ scopes and attachments still need testing."), OverlayTheme::Warning, 42.0f);
         }
         OverlayUI::EndSection();
     };

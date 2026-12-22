@@ -125,6 +125,9 @@ bool Config::loadConfig(const std::string& filename)
         recoil_pattern_enabled = true;
         recoil_pattern_strength = 1.0f;
         recoil_follow_aim = false;
+        recoil_game_ads_sensitivity = 50.0f;
+        recoil_game_scope_sensitivity = 50.0f;
+        recoil_game_vertical_multiplier = 1.0f;
         input_method = "WIN32";
 
         // Wind mouse
@@ -474,6 +477,9 @@ bool Config::loadConfig(const std::string& filename)
     recoil_pattern_enabled = get_bool("recoil_pattern_enabled", true);
     recoil_pattern_strength = (float)std::clamp(get_double("recoil_pattern_strength", 1.0), 0.25, 2.5);
     recoil_follow_aim = get_bool("recoil_follow_aim", false);
+    recoil_game_ads_sensitivity = (float)std::clamp(get_double("recoil_game_ads_sensitivity", 50.0), 1.0, 100.0);
+    recoil_game_scope_sensitivity = (float)std::clamp(get_double("recoil_game_scope_sensitivity", 50.0), 1.0, 100.0);
+    recoil_game_vertical_multiplier = (float)std::clamp(get_double("recoil_game_vertical_multiplier", 1.0), 0.25, 4.0);
     input_method = get_string("input_method", "WIN32");
 
     // Wind mouse
@@ -1041,6 +1047,7 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(overlay_opacity);COPY(overlay_ui_scale);COPY(overlay_sidebar_collapsed);COPY(overlay_exclude_from_capture);COPY(local_mcp_enabled);
     COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
     COPY(recoil_pattern_enabled);COPY(recoil_pattern_strength);COPY(recoil_follow_aim);
+    COPY(recoil_game_ads_sensitivity);COPY(recoil_game_scope_sensitivity);COPY(recoil_game_vertical_multiplier);
     COPY(aim_speed_x_multiplier);COPY(aim_speed_y_multiplier);COPY(aim_speed_dmr_multiplier);COPY(aim_speed_bolt_multiplier);
     COPY(weapon_auto_recognize);COPY(weapon_confidence_threshold);COPY(weapon_profile);COPY(scope_profile);
     COPY(scope_recoil_2x);COPY(scope_recoil_3x);COPY(scope_recoil_4x);COPY(scope_recoil_6x);COPY(scope_recoil_8x);

@@ -85,6 +85,9 @@ public:
     bool recoil_pattern_enabled;  // per-weapon recoil pattern auto-switching by HUD weapon code
     float recoil_pattern_strength; // global multiplier for per-weapon pattern counts
     bool recoil_follow_aim;       // false = always-on recoil; true = only while aim output is active
+    float recoil_game_ads_sensitivity;   // PUBG aim/ADS slider for 1x, 50 = measured baseline
+    float recoil_game_scope_sensitivity; // PUBG per-scope slider (current scope), 50 = measured baseline
+    float recoil_game_vertical_multiplier; // PUBG vertical sensitivity multiplier, 1.0 = baseline
     std::string input_method; // "WIN32", "GHUB", "RAZER", "ARDUINO", "RP2350", "TEENSY41", "TEENSY41_HID", "KMBOX_NET", "KMBOX_A", "MAKCU"
 
     // Wind mouse

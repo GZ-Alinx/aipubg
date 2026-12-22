@@ -658,6 +658,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
         bool recoilPatternEnabled = true;
         float recoilPatternStrength = 1.0f;
         bool recoilFollowAim = false;
+        float recoilGameAdsSensitivity = 50.0f;
+        float recoilGameScopeSensitivity = 50.0f;
+        float recoilGameVerticalMultiplier = 1.0f;
         int weaponProfile = 0;
         int scopeProfile = 1;
         float aimSpeedXMult = 1.0f, aimSpeedYMult = 1.0f;
@@ -680,6 +683,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
             recoilPatternEnabled = config.recoil_pattern_enabled;
             recoilPatternStrength = config.recoil_pattern_strength;
             recoilFollowAim = config.recoil_follow_aim;
+            recoilGameAdsSensitivity = config.recoil_game_ads_sensitivity;
+            recoilGameScopeSensitivity = config.recoil_game_scope_sensitivity;
+            recoilGameVerticalMultiplier = config.recoil_game_vertical_multiplier;
             weaponProfile = config.weapon_profile;
             scopeProfile = config.scope_profile;
             aimSpeedXMult = config.aim_speed_x_multiplier;
@@ -1004,7 +1010,7 @@ void mouseThreadFunction(MouseThread& mouseThread)
         {
             if (!foregroundBlocked &&
                 (lastWeaponHudSample.time_since_epoch().count() == 0 ||
-                 graphActionNow - lastWeaponHudSample >= std::chrono::milliseconds(200)))
+                 graphActionNow - lastWeaponHudSample >= std::chrono::milliseconds(100)))
             {
                 lastWeaponHudSample = graphActionNow;
                 cv::Mat topSlot, bottomSlot;
@@ -1140,12 +1146,21 @@ void mouseThreadFunction(MouseThread& mouseThread)
                 recoilPatternNextAt = activePattern->steps[0].delayMs;
                 recoilPatternAccX = 0.0;
                 recoilPatternAccY = 0.0;
-                std::cerr << "[RecoilPattern] " << activePattern->code << " steps=" << activePattern->count
-                          << " duration=" << activePattern->totalDurationMs << "ms\n";
+                std::cerr << "[RecoilPattern] " << activePattern->code << " source=" << (activePattern->source ? activePattern->source : "?")
+                          << " steps=" << activePattern->count << " duration=" << activePattern->totalDurationMs
+                          << "ms slider=" << (scopeProfile <= 1 ? recoilGameAdsSensitivity : recoilGameScopeSensitivity)
+                          << " vsm=" << recoilGameVerticalMultiplier << "\n";
             }
             double elapsedMs = std::chrono::duration<double, std::milli>(graphActionNow - recoilPatternStart).count();
             const int totalMs = std::max(1, activePattern->totalDurationMs);
-            const double strength = static_cast<double>(std::clamp(recoilPatternStrength, 0.1f, 3.0f)) * activePattern->factor;
+            // PUBG sensitivity sliders use a log scale (community consensus:
+            // +50 = ~10x turn rate). Measured data is at aim/scope 50 + VSM 1.0.
+            // Auto-compensate for the user's actual sliders so the same pattern
+            // can be used without forcing their in-game sensitivity.
+            const double activeSlider = scopeProfile <= 1 ? static_cast<double>(recoilGameAdsSensitivity) : static_cast<double>(recoilGameScopeSensitivity);
+            const double sliderScale = std::pow(10.0, (50.0 - std::clamp(activeSlider, 1.0, 100.0)) / 50.0);
+            const double vsmScale = 1.0 / std::clamp(static_cast<double>(recoilGameVerticalMultiplier), 0.25, 4.0);
+            const double strength = static_cast<double>(std::clamp(recoilPatternStrength, 0.1f, 3.0f)) * activePattern->factor * sliderScale * vsmScale;
             for (int guard = 0; guard < 64; ++guard)
             {
                 while (recoilPatternNextStep < activePattern->count && elapsedMs >= recoilPatternNextAt)

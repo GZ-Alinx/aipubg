@@ -1,36 +1,92 @@
-# 逐枪压枪弹道（v0.18.23 · 2026-12-22）
+# 逐枪压枪弹道（2026-12-22 数据刷新）
 
-## 数据来源与许可
+## 结论：现在用哪套数据
 
-- 来源：[Kava4 / PUBG-LOGITECH-NO-RECOIL](https://github.com/Kava4/PUBG-LOGITECH-NO-RECOIL)（MIT License，Copyright (c) 2026 Kava）。
-- 原文件：`PUBG-Logitech-No-Recoil.lua`（约 2.9 MB，包含 23 把全自动武器的逐发/逐时间片压枪轨迹与配件档位）。
-- 我们只抽取了每把武器的 **默认无配件档位（无 CapsLock / Ctrl / Shift 修饰的默认分支）** 的 `MoveMouseRelativeFractional(x * kava * SensSetting, y * kava * SensSetting)` 序列、时间间隔及该武器的 `kava` 校准系数；原数据的版权与许可文本保留在 `third_party/Kava4-PUBG-LOGITECH-NO-RECOIL-LICENSE.txt`。
-- 原数据说明（README / RECOMMENDED-SETTINGS）：调校参考为 **Vertical Sensitivity Multiplier = 1.0、ADS Sensitivity 50、General Sensitivity 50、Targeting Sensitivity 50、Scoped Sensitivity 50**。不同灵敏度/DPI/配件下需要调整「弹道压枪强度」（默认 1.0）或使用原脚本的 `SensSetting` 等价换算。
-- 我们**没有**接入 Kava4 的配件档位自动切换（CapsLock/Ctrl/Shift 修饰键）或每把武器的多套配件曲线；目前每把武器只有默认无配件版。
+**主数据：`pubg_derecoil` 的真实游戏内实测曲线**（[Ryanshuai/pubg_derecoil](https://github.com/Ryanshuai/pubg_derecoil)，master 2026-08-16）。
+**补缺数据：Kava4 默认无配件弹道，按 `pubg_derecoil` 自己的归一化方法换算**（而不是之前直接把 Kava4 的 `kava * SensSetting` 当 counts 用）。
 
-## 已接入的武器（23 个 profile，HUD 识别库可命中的有 21 把）
+之前版本的错误：Kava4 的 Lua 数值是 `MoveMouseRelativeFractional(dx * kava * SensSetting, ...)` 的**原始单位**，不是本程序应发送的鼠标 counts；我们直接乘 `kava` 当 counts，导致压枪幅度比实测大约 **2.2–3.2 倍**。这会让压枪拉过头，灵敏度再一变就更不可用。
 
-HUD 识别码 → profile：
+`pubg_derecoil` 的做法（`tools/import_kava4.py`）：
 
-`ace32 / akm / aug / famas / g36c / groza / js9 / k2 / m249 / m416 / m762(Beryl M762) / mg3 / mp5k / mp9 / p90 / qbz / scar(SCAR-L) / tommy / ump45 / uzi / vector`
+- 以实测 `m416` 裸枪曲线（1446 计数）对 Kava4 `M4166` 原始总计 3200 单位，得到换算 **`UNIT_COUNTS = 0.4520`**；
+- **不再乘 Kava4 的 `kava`**；Kava4 的 `SensSetting` 是玩家灵敏度，也不在数据里乘；
+- 默认无配件档位；
+- 用 10 个最后非零段的平台中位数补齐到 40 发 / 以该枪实测 RPM 计算的时长（避免弹匣后半段没补偿）。
 
-另外包含 `bizon` 与 `dp28` 两个 profile（当前 HUD 识别库没有对应 code，后续扩展识别库时可直接使用）。
+本次接入：
 
-HUD 库中其余武器（`m16`、`mk47`、`dragunov / mini14 / mk12 / mk14 / sks / slr / vss` 等 DMR，以及栓狙/霰弹枪）暂无专属弹道表：它们会回退到原来的固定压枪强度逻辑。
+| 来源 | 武器 | 数量 |
+|---|---|---|
+| **实测曲线**（`data/curves/*__bare.json`，red_dot / standing / 无配件） | m416, m762 (Beryl), ace32, aug, groza, scar, mg3, mp5k, p90, vector, mk14, vss | 12 |
+| **Kava4 归一化 seed**（raw × 0.4520，按 RPM 补到 40 发） | akm, famas, g36c, js9, k2, m249, mp9, qbz, tommy, ump45, uzi | 11 |
 
-## 触发与回退
+未覆盖（仍走固定压枪回退）：M16、Mk47、Mini14、SKS、SLR、Mk12、Dragunov、栓狙、霰弹枪等。
 
-- 默认开启：`recoil_pattern_enabled = true`。
-- 触发要求：`启用压枪 = true`、开火键按住、右键（`button_zoom`/`button_targeting`）按住，且当前识别的武器有 profile。**不再要求画面中先检测到目标**（宏式压枪，对着墙也能按弹道拉）。
-- 逐枪模式不乘原来的「倍镜倍率 / 枪型倍率」；使用独立的「弹道压枪强度」（默认 1.0，范围 0.25–2.5）作为统一系数。原来的固定强度、倍镜/枪型倍率、丢失目标保持时间仅作为未知武器的回退分支保留。
-- 识别库按 HUD 图标返回具体武器 code（例如 `m416`）；切换武器后 code 变化会从头开始该枪的弹道。识别失败/被遮挡时保留上一把枪，不会乱切。
-- `压枪跟随自瞄启用`（`recoil_follow_aim`）：默认关闭 = 常驻压枪（只要开火 + 右键 + 启用压枪就压）；打开 = 只有自瞄输出实际激活（`actions.aim`，需要检测到可瞄目标/自瞄启用）时才压枪。这是为了支持“常驻使用 / 跟随自瞄启用”二选一。
-- 子弹打空（`ammo_guard_enabled`）、前台限制、暂停（F3）、输入被编辑框捕获时仍会停止/不输出。
-- 回退逻辑仍受 `targetSeenRecently` 约束；逐枪弹道分支不受它约束。
+## 实测数据的采集前提（非常重要）
 
-## 实测范围与限制
+`pubg_derecoil` 的来源注释（`config.py`）写明，实测曲线采集于：
 
-- 自动识别与逐枪 profile 代码已通过编译与单元一致性测试（`tests/recoil_profiles_tests.cpp`：全部 profile 非空、延时/步数/总时长一致、未知 code 返回空）。
-- **实际弹道效果尚未在游戏内实测**：压枪手感与镜头、灵敏度、DPI、FOV、配件、帧率有关，需要你在训练场打 2–3 个弹匣后调「弹道压枪强度」；若使用补偿器/握把/枪托，当前没有配件感知，通常会把强度调低一些。
-- 原项目是 Logitech G HUB Lua 脚本；本实现把相同 counts 序列接入本程序鼠标驱动。不同驱动（WIN32/GHUB/MAK CU 等）的实际 counts 缩放可能不同，需要分别校一次「弹道压枪强度」。
-- 使用压枪宏/脚本可能违反游戏用户协议，账号风险由使用者承担。
+- **General Sensitivity = 30**
+- **Aim (ADS) Sensitivity = 50**
+- **Scoped Sensitivity = 50**，且每个倍镜滑块保持默认 **50**
+- **垂直灵敏度倍率 = 1.0**
+- **DPI = 2000**（作者环境）
+- 姿势：站立；裸枪无配件；**红点 / 1x** 瞄具；全部为 2026-08-01 之后在训练场用屏幕抓帧 + 真实注入计数量出来的曲线，不是估算或移植。
+
+`pubg_derecoil` 把这些作为“坐标定义”；不按这套设置，数据就不能直接照搬。
+
+### 客户端已加入的自动灵敏度换算
+
+为避免“必须改成作者的灵敏度才能用”，「基本设置 → 压枪」下新增：
+
+- `游戏瞄准灵敏度（50=基准）` → 1x 红点/全息/机瞄使用的 ADS 滑块
+- `当前倍镜灵敏度（50=基准）` → 2x 及以上当前倍镜对应的滑块值
+- `垂直灵敏度倍率（1.0=基准）`
+
+换算按 PUBG 社区通行的**对数滑块**模型（+50 约等于 10 倍转速）：
+
+```
+sliderScale = 10 ^ ((50 - 当前滑块) / 50)
+vsmScale    = 1 / 垂直灵敏度倍率
+最终强度    = 弹道压枪强度 × 当前枪 profile 计数 × sliderScale × vsmScale
+```
+
+- 当 ADS/倍镜 = 50、垂直倍率 = 1.0 时，换算系数 = 1，即直接使用实测 counts。
+- 例如：ADS 调到 40 → 系数 ≈ 1.585（压得更深）；60 → ≈ 0.631；垂直倍率 1.2 → 0.833。
+- General 灵敏度主要影响腰射；ADS 下主要看 Aim/Scoped 滑块，所以客户端用 Aim / 当前倍镜两个输入。
+- 其它设置（瞄准/倍镜 50、垂直 1.0）时，即使不改游戏设置也能靠自动换算获得接近实测的 counts；但最稳的验证方式仍是按上面一组设置先跑。
+
+## 触发逻辑
+
+- 需要：`启用压枪`、开火键、右键（`button_zoom` / 默认 RightMouseButton）、`逐枪压枪弹道` 开启，并且 HUD 识别到该枪 code。
+- **不要求画面中出现目标**（宏式下拉）。`压枪跟随自瞄启用` 关闭时 = 常驻；打开时只有自瞄输出激活才压。
+- `弹道压枪强度` 默认 1.0；用于微调残余误差（特别是配件、不同倍镜）。
+- 子弹打空（ammo guard）、前台限制、暂停 F3、编辑框输入捕获仍会暂停输出。
+- HUD 每 **100ms** 采样一次（原来是 200ms），切换枪械时更快换到新 profile；同一把枪重复识别不会重启弹道，切换 code 才会从该枪第 1 步开始。
+- 逐枪弹道不乘旧倍镜/枪型倍率；旧的固定强度、倍镜/枪型倍率、目标丢失保持只作为未知武器回退。
+
+## 测试情况（必须如实说明）
+
+已在本机/Windows CI 完成：
+
+- Windows 构建成功；CTest **8/8** 通过（新增 `recoil_profile_regressions`：23 个 profile：12 measured + 11 seed；检查编号唯一、坐标/延时范围、总时长一致、source 正确）。
+- 数据对比：对重叠的 10 把 Kava 武器，原 Kava 总 counts 是实测 derecoil 裸枪的 **2.2–3.2 倍**（MG3 6.6 倍）；采用 `UNIT_COUNTS=0.4520` 归一化后，Kava 原始 seed（如 M416 1446）与实测（1489）在约 3% 内，MP5K 约 17% 低（与 derecoil 原文一致，属于保守 seed）。
+- 设置界面截图确认新增控件正常（`djj-license/docs/client-recoil-settings.png`）。
+
+**没有任何游戏内实弹测试**（本机是 macOS，不能运行 PUBG/Windows 游戏）。因此：
+
+- 实测曲线是“在作者那套设置/版本”下测的；PUBG 版本更新、后坐力改动、你的实际灵敏度/倍镜/配件/分辨率差异都可能让效果偏离。
+- 目前只接入 **裸枪 + 红点/1x** 的实测曲线；2x+ 倍镜与配件自动识别未完成，2x+ 使用同一曲线（只按灵敏度滑块换算），可能偏浅/偏深。
+- 建议你按以下顺序实测并把结果发我，我再继续选参数：
+  1. 先设垂直 1.0、Aim 50、各倍镜 50，其他随意；
+  2. 训练场拿 M416 裸枪 + 红点，打 30 发，看准星上飘还是下坠；
+  3. 只调「弹道压枪强度」（0.7–1.3）到稳定；再测 M762、AKM、MP5K、Vector 验证自动切换；
+  4. 配件与倍镜分别记录偏差方向和幅度，后续可再接入 `pubg_derecoil` 的配件/倍镜实测曲线（其数据里有 M416/M762/MP5K/Vector 的多组配件曲线）。
+
+## 来源与许可
+
+- [Ryanshuai/pubg_derecoil](https://github.com/Ryanshuai/pubg_derecoil)（实测数据 `data/curves/`、数据换算 `tools/import_kava4.py`、设置说明 `config.py`）。仓库未见明确 LICENSE 文件；本项目仅本地研究/测试使用，公开分发或商用前请与原作者确认。
+- [Kava4 / PUBG-LOGITECH-NO-RECOIL](https://github.com/Kava4/PUBG-LOGITECH-NO-RECOIL)（MIT，Copyright (c) 2026 Kava）——仅用于未被 derecoil 实测覆盖的武器 seed；许可文本在 `third_party/Kava4-PUBG-LOGITECH-NO-RECOIL-LICENSE.txt`。
+- PUBG 灵敏度对数滑块与倍镜灵敏度的解释参考：[DOR — PUBG Sensitivity Test](https://clip.dor.gg/en/blog/pubg-sensitivity-range)（社区换算，不是 Krafton 官方公式）。
+- 使用压枪宏可能违反游戏用户协议，账号风险由使用者承担。
