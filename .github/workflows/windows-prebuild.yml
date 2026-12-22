@@ -55,6 +55,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $rel 'models') | Out-Null
           Copy-Item (Join-Path $src 'models\yolo26s_pubg.onnx') (Join-Path $rel 'models\yolo26s_pubg.onnx') -Force
           Copy-Item (Join-Path $src 'models\weapon_hud_bank.bin') (Join-Path $rel 'models\weapon_hud_bank.bin') -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $rel 'profiles') | Out-Null
+          Copy-Item (Join-Path $src 'profiles\pubg_assist_stable_v2.pubgprofile') (Join-Path $rel 'profiles\pubg_assist_stable_v2.pubgprofile') -Force
           # Do NOT bundle config.ini in the update package: extracting over an existing
           # install must never overwrite the user's tuned config/session. The app
           # auto-creates config.ini on a truly fresh install.
@@ -84,6 +86,8 @@ jobs:
 
           升级注意：先完全退出旧 ai.exe，再解压到原目录覆盖；本包不包含
           config.ini / node_graphs.ini / djj_session.dat，不会覆盖你的设置与登录会话。
+          新版稳定配置在 profiles\pubg_assist_stable_v2.pubgprofile：
+          基本设置最底部“配置档案 → 导入”选择它即可；也可点“恢复稳定基准”。
 
           已带 OpenCV、DirectML/ONNX Runtime 与 VC 运行库，不需要 Visual Studio。
           管理后台：https://djj.lingwsec.com/admin
