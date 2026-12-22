@@ -16,6 +16,7 @@
 
 #include "imgui/imgui.h"
 #include "config.h"
+#include "runtime/recoil_profiles.h"
 #include "detection_buffer.h"
 #include "overlay/node_editor.h"
 #include "overlay/config_dirty.h"
@@ -27,6 +28,10 @@ extern Config config;
 extern DetectionBuffer detectionBuffer;
 extern std::atomic<int> g_weapon_class_detected;
 extern std::atomic<int> g_weapon_confidence_pct;
+extern std::atomic<int> g_weapon_hud_margin_pct;
+extern std::atomic<const char*> g_weapon_hud_code;
+extern std::atomic<bool> g_recoil_pattern_active;
+extern std::atomic<const char*> g_recoil_pattern_code;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
 extern HWND g_hwnd;
@@ -720,27 +725,28 @@ void draw_simple_settings()
                 config.recoil_follow_aim = followAim;
                 OverlayConfig_MarkDirty();
             }
-            OverlayUI::TextRow(SunZh::Zh("Auto-switches the recoil pattern from the recognized weapon; falls back to fixed strength when unknown."), OverlayTheme::Muted, 42.0f);
-            float adsSens = std::clamp(config.recoil_game_ads_sensitivity, 1.0f, 100.0f);
-            if (OverlayUI::SliderFloatRow("Game ADS sensitivity (50 = base)", &adsSens, 1.0f, 100.0f, "%.0f", "##ads_sens"))
+            OverlayUI::TextRow(SunZh::Zh("Switches automatically from the HUD weapon code; per-gun data is built in."), OverlayTheme::Muted, 42.0f);
+            const char* hudCode = g_weapon_hud_code.load(std::memory_order_relaxed);
+            const char* activeCode = g_recoil_pattern_code.load(std::memory_order_relaxed);
+            const bool patternFiring = g_recoil_pattern_active.load(std::memory_order_relaxed);
+            std::string profileStatus;
+            const RecoilProfiles::Profile* hudProfile = (hudCode && *hudCode) ? RecoilProfiles::Find(hudCode) : nullptr;
+            bool profileOk = false;
+            if (hudProfile)
             {
-                config.recoil_game_ads_sensitivity = adsSens;
-                OverlayConfig_MarkDirty();
+                profileStatus = std::string(SunZh::Zh("Current recoil profile: ")) +
+                    ((activeCode && *activeCode) ? activeCode : hudProfile->code);
+                profileStatus += patternFiring ? SunZh::Zh(" · firing") : SunZh::Zh(" · ready");
+                profileOk = true;
             }
-            float scopeSens = std::clamp(config.recoil_game_scope_sensitivity, 1.0f, 100.0f);
-            if (OverlayUI::SliderFloatRow("Current scope sensitivity (50 = base)", &scopeSens, 1.0f, 100.0f, "%.0f", "##scope_sens"))
+            else if (hudCode && *hudCode)
             {
-                config.recoil_game_scope_sensitivity = scopeSens;
-                OverlayConfig_MarkDirty();
+                profileStatus = std::string(SunZh::Zh("HUD weapon has no per-gun profile: ")) + hudCode +
+                    SunZh::Zh(" — using fixed fallback");
             }
-            float verticalSens = std::clamp(config.recoil_game_vertical_multiplier, 0.25f, 4.0f);
-            if (OverlayUI::SliderFloatRow("Vertical sensitivity multiplier (1.0 = base)", &verticalSens, 0.25f, 4.0f, "%.2f", "##vsm"))
-            {
-                config.recoil_game_vertical_multiplier = verticalSens;
-                OverlayConfig_MarkDirty();
-            }
-            OverlayUI::TextRow(SunZh::Zh("Sensitivity auto-scale uses PUBG's log slider; ADS/scope at 50 matches the measured curves."), OverlayTheme::Muted, 42.0f);
-            OverlayUI::TextRow(SunZh::Zh("Measured dataset: bare / standing / red_dot 1x. 2x+ scopes and attachments still need testing."), OverlayTheme::Warning, 42.0f);
+            else profileStatus = SunZh::Zh("Waiting for HUD weapon recognition — check the console [WeaponHUD] log");
+            OverlayUI::TextRow(profileStatus.c_str(), profileOk ? OverlayTheme::Success : OverlayTheme::Warning, 28.0f);
+            OverlayUI::TextRow(SunZh::Zh("Built-in data; only adjust pattern strength (the ratio)."), OverlayTheme::Muted, 42.0f);
         }
         OverlayUI::EndSection();
     };
@@ -748,17 +754,17 @@ void draw_simple_settings()
     const auto drawRecognition = [&]()
     {
         OverlayUI::BeginSectionEx("Recognition", "04 / RECOGNITION", OverlayUI::Glyph::Scan, "##recognition", false, colW);
-        if (!confidenceDirty) confidenceDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::FilterConfidence, "threshold", 0.90), 0.05, 0.95));
-        bool confidenceFinished = false;
-        const bool confidenceChanged = OverlayUI::SliderFloatRow("Confidence threshold", &confidenceDraft, 0.05f, 0.95f, "%.2f", "##value", &confidenceFinished);
-        if (confidenceChanged) confidenceDirty = true;
-        if (confidenceFinished && confidenceDirty)
-        {
-            std::string message;
-            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", confidenceDraft, message);
-            report(ok, message);
-            if (ok) confidenceDirty = false;
-        }
+        const char* hudCode = g_weapon_hud_code.load(std::memory_order_relaxed);
+        const int hudSimPct = g_weapon_confidence_pct.load(std::memory_order_relaxed);
+        const int hudMarginPct = g_weapon_hud_margin_pct.load(std::memory_order_relaxed);
+        std::string hudLine;
+        if (hudCode && *hudCode)
+            hudLine = std::string(SunZh::Zh("HUD read: ")) + hudCode + "  " +
+                std::to_string(hudSimPct) + SunZh::Zh("% similarity · margin ") + std::to_string(hudMarginPct) + "%";
+        else
+            hudLine = SunZh::Zh("HUD read: not recognized yet (built-in cosine-margin gate)");
+        OverlayUI::TextRow(hudLine.c_str(), (hudCode && *hudCode) ? OverlayTheme::Success : OverlayTheme::Warning, 28.0f);
+        OverlayUI::TextRow(SunZh::Zh("Recognition parameters are built in (margin >= 0.08). No confidence slider needed."), OverlayTheme::Muted, 42.0f);
         bool showBoxes = SimpleParameter(workspace, NodeGraph::NodeKind::OverlayOutput, "enabled", 0) != 0;
         if (OverlayUI::CheckboxRow("Show detection boxes on screen", &showBoxes))
         {
@@ -786,13 +792,14 @@ void draw_simple_settings()
     {
         const int detectedClass = g_weapon_class_detected.load();
         const int detectedPct = g_weapon_confidence_pct.load();
+        const int hudMarginPct = g_weapon_hud_margin_pct.load();
+        const char* hudCode = g_weapon_hud_code.load();
         std::string hudMeta;
         bool hudWarn = false;
-        if (detectedClass >= 0 && detectedClass < 4)
+        if (hudCode && *hudCode && detectedClass >= 0 && detectedClass < 4)
         {
             const char* classNames[] = { SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other") };
-            hudMeta = std::string(classNames[detectedClass]) + "  " + std::to_string(detectedPct) + "%";
-            hudWarn = detectedPct < std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f);
+            hudMeta = std::string(hudCode) + "  " + classNames[detectedClass] + "  " + std::to_string(detectedPct) + "%  margin " + std::to_string(hudMarginPct) + "%";
         }
         else hudMeta = SunZh::Zh("HUD weapon read: not recognized");
         OverlayUI::BeginSectionEx("Weapon & scope", hudMeta.c_str(), OverlayUI::Glyph::Scope, "##weapon_scope", hudWarn, colW);
@@ -890,10 +897,33 @@ void draw_simple_settings()
         OverlayUI::EndSection();
     };
 
+    const auto drawDetectionArea = [&]()
+    {
+        OverlayUI::BeginSectionEx("Person detection area", "05 / DETECTION AREA", OverlayUI::Glyph::Scan, "##detection_area", false, colW);
+        static bool areaDirty = false;
+        static int areaDraft = 320;
+        if (!areaDirty)
+            areaDraft = static_cast<int>(std::lround(std::clamp(
+                SimpleParameter(workspace, NodeGraph::NodeKind::CaptureSource, "detection_resolution", config.detection_resolution), 240.0, 1280.0)));
+        bool finished = false;
+        const bool changed = OverlayUI::SliderIntRow("Detection area size|px", &areaDraft, 240, 1280, "%d", "##value", &finished);
+        if (changed) areaDirty = true;
+        if (finished && areaDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::CaptureSource), "detection_resolution", static_cast<double>(areaDraft), message);
+            report(ok, message);
+            if (ok) areaDirty = false;
+        }
+        OverlayUI::TextRow(SunZh::Zh("Centered square capture area. Larger = sees more of the screen, but targets get smaller. Default 320; try 480–960."), OverlayTheme::Muted, 42.0f);
+        OverlayUI::EndSection();
+    };
+
     if (singleColumn)
     {
         drawAim();
         drawTracking();
+        drawDetectionArea();
         drawRecoil();
         drawRecognition();
         drawWeapon();
@@ -908,6 +938,7 @@ void draw_simple_settings()
         ImGui::BeginGroup();
         drawAim();
         drawTracking();
+        drawDetectionArea();
         drawAmmo();
         drawDisplay();
         drawSafety();

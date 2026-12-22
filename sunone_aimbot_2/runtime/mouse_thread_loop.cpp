@@ -13,6 +13,8 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <map>
 #include <string>
 #include <limits>
 #include <optional>
@@ -493,7 +495,7 @@ private:
     std::vector<std::uint16_t> labels_;
 };
 
-bool CaptureWeaponHudPair(cv::Mat& top, cv::Mat& bottom)
+bool CaptureWeaponHudPair(cv::Mat& top, cv::Mat& bottom, int offsetRefX = 0, int offsetRefY = 0)
 {
     const int sw = ::GetSystemMetrics(SM_CXSCREEN);
     const int sh = ::GetSystemMetrics(SM_CYSCREEN);
@@ -501,9 +503,9 @@ bool CaptureWeaponHudPair(cv::Mat& top, cv::Mat& bottom)
     const double scale = static_cast<double>(sh) / 1440.0;
     const int slotW = std::max(20, static_cast<int>(std::lround(206.0 * scale)));
     const int slotH = std::max(8, static_cast<int>(std::lround(53.0 * scale)));
-    const int x = sw - static_cast<int>(std::lround((426.0 + 206.0) * scale));
-    const int topY = static_cast<int>(std::lround(1262.0 * scale));
-    const int bottomY = static_cast<int>(std::lround(1345.0 * scale));
+    const int x = sw - static_cast<int>(std::lround((426.0 + 206.0) * scale)) + static_cast<int>(std::lround(offsetRefX * scale));
+    const int topY = static_cast<int>(std::lround(1262.0 * scale)) + static_cast<int>(std::lround(offsetRefY * scale));
+    const int bottomY = static_cast<int>(std::lround(1345.0 * scale)) + static_cast<int>(std::lround(offsetRefY * scale));
     const int unionH = bottomY + slotH - topY;
     if (x < 0 || topY < 0 || x + slotW > sw || topY + unionH > sh || unionH <= 0) return false;
 
@@ -573,6 +575,23 @@ NodeGraph::Movement ScaleMovementAxes(const NodeGraph::Movement& input, double s
 
 std::atomic<int> g_weapon_class_detected{-1};
 std::atomic<int> g_weapon_confidence_pct{0};
+std::atomic<int> g_weapon_hud_margin_pct{0};
+std::atomic<const char*> g_weapon_hud_code{nullptr};
+std::atomic<bool> g_recoil_pattern_active{false};
+std::atomic<const char*> g_recoil_pattern_code{nullptr};
+
+namespace
+{
+// Keep returned code pointers valid for the UI's atomic reads.
+const char* InternWeaponHudCode(const std::string& code)
+{
+    static std::mutex mutex;
+    static std::map<std::string, std::string> names;
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto inserted = names.emplace(code, code);
+    return inserted.first->second.c_str();
+}
+}
 
 void createInputDevices();
 void assignInputDevices();
@@ -613,8 +632,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
     bool foregroundAllowsOutput = true;
     int recognizedWeaponClass = -1;
     std::string recognizedWeaponCode;
-    int lastLoggedWeaponClass = -2;
+    std::string lastLoggedWeaponCode;
     std::chrono::steady_clock::time_point lastWeaponHudSample{};
+    std::chrono::steady_clock::time_point lastWeaponHudWarn{};
     std::string recoilPatternCode;
     const RecoilProfiles::Profile* recoilPatternProfile = nullptr;
     bool recoilPatternRunning = false;
@@ -646,6 +666,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
     while (!shouldExit)
     {
+        g_recoil_pattern_active.store(false, std::memory_order_relaxed);
+        g_recoil_pattern_code.store(nullptr, std::memory_order_relaxed);
         // License gate: the caller starts this worker only after login, and a
         // revoked/expired/revalidated session stops all mouse output here.
         if (!DjjAuth::IsLicensed())
@@ -1009,12 +1031,11 @@ void mouseThreadFunction(MouseThread& mouseThread)
         const bool targetSeenRecently = lastTargetSeenAt.time_since_epoch().count() != 0 &&
             graphActionNow - lastTargetSeenAt <= recoilHold;
 
-        // Identify the equipped weapon from the two right-side HUD slots about
-        // 5 times/second. The bright slot is the one in hand. A switch is only
-        // accepted when the exemplar similarity is at the configured
-        // confidence threshold (default 90%) and the class margin is clear;
-        // otherwise the previous profile is kept.
-        if (weaponAutoRecognize)
+        // Per-weapon recoil always needs the specific HUD gun code. The old
+        // auto-recognize toggle only controls class-based aim/fallback scaling,
+        // so a user who turned it off still gets per-weapon pattern switching.
+        const bool wantWeaponHud = weaponAutoRecognize || recoilPatternEnabled;
+        if (wantWeaponHud)
         {
             if (!foregroundBlocked &&
                 (lastWeaponHudSample.time_since_epoch().count() == 0 ||
@@ -1024,30 +1045,77 @@ void mouseThreadFunction(MouseThread& mouseThread)
                 cv::Mat topSlot, bottomSlot;
                 if (WeaponHudBank::Instance().EnsureLoaded() && CaptureWeaponHudPair(topSlot, bottomSlot))
                 {
-                    const float topScore = HighlightScore(topSlot);
-                    const float bottomScore = HighlightScore(bottomSlot);
-                    const bool topActive = topScore > bottomScore * 1.05f;
-                    const bool bottomActive = bottomScore > topScore * 1.05f;
-                    if (topActive || bottomActive)
+                    WeaponHudRecognition bestRejected;
+                    float bestRejectedScore = -1.0f;
+                    auto evaluatePair = [&](const cv::Mat& top, const cv::Mat& bottom, int refDx, int refDy) -> bool
                     {
-                        const cv::Mat& activeSlot = topActive ? topSlot : bottomSlot;
+                        const float topScore = HighlightScore(top);
+                        const float bottomScore = HighlightScore(bottom);
+                        if (std::abs(topScore - bottomScore) < 1e-3f) return false;
+                        const bool topActive = topScore > bottomScore;
+                        const cv::Mat& activeSlot = topActive ? top : bottom;
                         WeaponHudRecognition rec;
-                        if (WeaponHudBank::Instance().Recognize(activeSlot, rec))
+                        if (!WeaponHudBank::Instance().Recognize(activeSlot, rec)) return false;
+                        // pubg_derecoil's detector decides on the cosine margin
+                        // (MARGIN_MIN=0.08), not on absolute similarity; the old
+                        // 0.90 similarity gate rejected valid reads (e.g. 720p
+                        // Kar98k 0.82-0.84 with a large margin).
+                        if (rec.margin < 0.08f || rec.similarity < 0.55f)
                         {
-                            g_weapon_class_detected.store(rec.classId, std::memory_order_relaxed);
-                            g_weapon_confidence_pct.store(static_cast<int>(std::lround(rec.similarity * 100.0f)), std::memory_order_relaxed);
-                            if (rec.similarity >= weaponConfidenceThreshold && rec.margin >= 0.08f)
+                            if (rec.similarity + rec.margin > bestRejectedScore)
                             {
-                                recognizedWeaponClass = rec.classId;
-                                recognizedWeaponCode = rec.code;
-                                if (lastLoggedWeaponClass != rec.classId)
+                                bestRejectedScore = rec.similarity + rec.margin;
+                                bestRejected = rec;
+                            }
+                            return false;
+                        }
+                        recognizedWeaponClass = rec.classId;
+                        recognizedWeaponCode = rec.code;
+                        g_weapon_class_detected.store(rec.classId, std::memory_order_relaxed);
+                        g_weapon_confidence_pct.store(static_cast<int>(std::lround(rec.similarity * 100.0f)), std::memory_order_relaxed);
+                        g_weapon_hud_margin_pct.store(static_cast<int>(std::lround(rec.margin * 100.0f)), std::memory_order_relaxed);
+                        g_weapon_hud_code.store(InternWeaponHudCode(rec.code), std::memory_order_relaxed);
+                        if (lastLoggedWeaponCode != rec.code)
+                        {
+                            lastLoggedWeaponCode = rec.code;
+                            std::cerr << "[WeaponHUD] " << rec.code << " class=" << rec.classId
+                                      << " similarity=" << rec.similarity << " margin=" << rec.margin
+                                      << " slot=" << (topActive ? "top" : "bottom")
+                                      << " offset=" << refDx << "," << refDy << std::endl;
+                        }
+                        return true;
+                    };
+
+                    bool accepted = evaluatePair(topSlot, bottomSlot, 0, 0);
+                    if (!accepted)
+                    {
+                        // Fallback search for HUD-scale / resolution layouts where
+                        // the fixed right-anchored reference coordinates are a few
+                        // dozen pixels off. Nominal layout costs nothing when it works.
+                        static const int kOffsetsX[] = { -120, -60, 60, 120, -180, 180 };
+                        static const int kOffsetsY[] = { -60, -30, 30, 60 };
+                        for (int oy : kOffsetsY)
+                        {
+                            for (int ox : kOffsetsX)
+                            {
+                                if (CaptureWeaponHudPair(topSlot, bottomSlot, ox, oy) &&
+                                    evaluatePair(topSlot, bottomSlot, ox, oy))
                                 {
-                                    lastLoggedWeaponClass = rec.classId;
-                                    std::cerr << "[WeaponHUD] " << rec.code << " class=" << rec.classId
-                                              << " similarity=" << rec.similarity << " margin=" << rec.margin << std::endl;
+                                    accepted = true;
+                                    break;
                                 }
                             }
+                            if (accepted) break;
                         }
+                    }
+                    if (!accepted && bestRejected.code.size() && bestRejected.similarity > 0.0f &&
+                        (lastWeaponHudWarn.time_since_epoch().count() == 0 ||
+                         graphActionNow - lastWeaponHudWarn >= std::chrono::seconds(2)))
+                    {
+                        lastWeaponHudWarn = graphActionNow;
+                        std::cerr << "[WeaponHUD] no confident read: best=" << bestRejected.code
+                                  << " similarity=" << bestRejected.similarity << " margin=" << bestRejected.margin
+                                  << " (need margin>=0.08, similarity>=0.55)" << std::endl;
                     }
                 }
             }
@@ -1057,8 +1125,11 @@ void mouseThreadFunction(MouseThread& mouseThread)
             recognizedWeaponClass = -1;
             recognizedWeaponCode.clear();
             lastWeaponHudSample = {};
+            lastLoggedWeaponCode.clear();
             g_weapon_class_detected.store(-1, std::memory_order_relaxed);
             g_weapon_confidence_pct.store(0, std::memory_order_relaxed);
+            g_weapon_hud_margin_pct.store(0, std::memory_order_relaxed);
+            g_weapon_hud_code.store(nullptr, std::memory_order_relaxed);
         }
 
         int effectiveWeaponClass = -1;
@@ -1147,6 +1218,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
         if (activePattern)
         {
+            g_recoil_pattern_active.store(true, std::memory_order_relaxed);
+            g_recoil_pattern_code.store(activePattern->code, std::memory_order_relaxed);
             // Per-weapon macro-like pattern: fire+ADS gate, independent of target
             // detection. The pattern handles both vertical and horizontal drift.
             if (!recoilPatternRunning || recoilPatternCode != recognizedWeaponCode || recoilPatternProfile != activePattern)
