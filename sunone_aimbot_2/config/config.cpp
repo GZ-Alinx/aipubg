@@ -226,7 +226,7 @@ bool Config::loadConfig(const std::string& filename)
         overlay_exclude_from_capture = false;
         overlay_x = 0;
         overlay_y = 0;
-        overlay_width = 720;
+        overlay_width = 960;
         overlay_height = 680;
 
         // Depth
@@ -582,12 +582,11 @@ bool Config::loadConfig(const std::string& filename)
     }
     overlay_x = get_long("overlay_x", 0);
     overlay_y = get_long("overlay_y", 0);
-    overlay_width = get_long("overlay_width", 720);
+    overlay_width = get_long("overlay_width", 960);
     overlay_height = get_long("overlay_height", 680);
-    // The old default was 1180x740 and is unnecessarily large for the simple
-    // 4-tab UI. Auto-shrink untouched defaults and oversized saved windows.
-    if (overlay_width > 900) overlay_width = 720;
-    if (overlay_height > 760) overlay_height = 680;
+    // v0.18.23 moved to a 960x680 two-column layout. Migrate the untouched
+    // old 720x680 default once; larger or custom saved sizes are preserved.
+    if (overlay_width == 720 && overlay_height == 680) overlay_width = 960;
 
     // Depth
     depth_inference_enabled = get_bool("depth_inference_enabled", true);

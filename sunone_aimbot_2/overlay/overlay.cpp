@@ -33,6 +33,8 @@
 #include "overlay/window_geometry.h"
 #include "overlay/window_controls.h"
 #include "overlay/zh_cn.h"
+#include "overlay/ui_theme.h"
+#include "overlay/ui_sections.h"
 #include "mcp/workflow_host.h"
 #include "mcp/application_control.h"
 #include "nodes/node_graph.h"
@@ -63,8 +65,18 @@ IDCompositionVisual* g_dcompVisual = NULL;
 ID3D11RenderTargetView* g_mainRenderTargetView = NULL;
 HWND g_hwnd = NULL;
 
+namespace OverlayFonts
+{
+ImFont* UI = nullptr;
+ImFont* Bold = nullptr;
+ImFont* Title = nullptr;
+ImFont* Mono = nullptr;
+}
+
 extern Config config;
 extern std::mutex configMutex;
+bool Overlay_ExportConfigProfile(std::string& message);
+bool Overlay_ImportConfigProfile(std::string& message);
 extern std::atomic<bool> shouldExit;
 
 bool CreateDeviceD3D(HWND hWnd);
@@ -77,15 +89,15 @@ ID3D11BlendState* g_pBlendState = nullptr;
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-const int BASE_OVERLAY_WIDTH = 720;
+const int BASE_OVERLAY_WIDTH = 960;
 const int BASE_OVERLAY_HEIGHT = 680;
 static const int MIN_EDITOR_OPACITY = 252;
 
 int overlayWidth = 0;
 int overlayHeight = 0;
 
-static const int DRAG_BAR_HEIGHT_PX = 34;
-static const int RESIZE_BORDER_PX = 8;
+static const int DRAG_BAR_HEIGHT_PX = 46;
+static const int RESIZE_BORDER_PX = 6;
 
 static bool g_autoResizeEnabled = true;
 static ImGuiStyle g_baseStyle{};
@@ -178,6 +190,11 @@ static void ApplyRuntimeUiScale()
     style.FontScaleMain = targetScale;
 }
 
+float OverlayRuntimeUiScale()
+{
+    return g_runtimeUiScale > 0.0f ? g_runtimeUiScale : 1.0f;
+}
+
 static void TryAutoResizeOverlay(float extraContentWidth)
 {
     IM_UNUSED(extraContentWidth);
@@ -237,132 +254,103 @@ static void ApplyTheme_Windows11Dark()
 {
     ImGuiStyle& style = ImGui::GetStyle();
     style.Alpha = 1.0f;
-    style.DisabledAlpha = 0.48f;
+    style.DisabledAlpha = 0.46f;
 
-    style.WindowRounding = 14.0f;
-    style.ChildRounding = 12.0f;
+    style.WindowRounding = 12.0f;
+    style.ChildRounding = 10.0f;
     style.PopupRounding = 8.0f;
-    style.FrameRounding = 8.0f;
-    style.TabRounding = 8.0f;
-    style.ScrollbarRounding = 10.0f;
-    style.GrabRounding = 8.0f;
-    style.ImageRounding = 8.0f;
+    style.FrameRounding = 7.0f;
+    style.TabRounding = 7.0f;
+    style.ScrollbarRounding = 99.0f;
+    style.GrabRounding = 99.0f;
+    style.ImageRounding = 6.0f;
 
-    style.WindowBorderSize = 1.0f;
+    style.WindowBorderSize = 0.0f;
     style.ChildBorderSize = 1.0f;
     style.FrameBorderSize = 1.0f;
     style.PopupBorderSize = 1.0f;
-    style.TabBorderSize = 1.0f;
+    style.TabBorderSize = 0.0f;
 
-    style.WindowPadding = ImVec2(14.0f, 12.0f);
+    style.WindowPadding = ImVec2(12.0f, 10.0f);
     style.FramePadding = ImVec2(10.0f, 6.0f);
-    style.ItemSpacing = ImVec2(8.0f, 7.0f);
+    style.ItemSpacing = ImVec2(8.0f, 6.0f);
     style.ItemInnerSpacing = ImVec2(8.0f, 5.0f);
     style.CellPadding = ImVec2(8.0f, 6.0f);
-    style.ScrollbarSize = 8.0f;
-    style.ScrollbarPadding = 2.0f;
+    style.ScrollbarSize = 6.0f;
+    style.ScrollbarPadding = 1.0f;
     style.GrabMinSize = 12.0f;
     style.IndentSpacing = 18.0f;
     style.ColumnsMinSpacing = 10.0f;
-    style.TabBarBorderSize = 1.0f;
-    style.TabBarOverlineSize = 2.0f;
+    style.TabBarBorderSize = 0.0f;
+    style.TabBarOverlineSize = 0.0f;
     style.SeparatorSize = 1.0f;
     style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
     style.SelectableTextAlign = ImVec2(0.0f, 0.5f);
     style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
 
     ImVec4* c = style.Colors;
-
-    const ImVec4 surfaceBase = RGBA(25, 25, 23, 250);
-    const ImVec4 surfaceRaised = RGBA(33, 32, 29, 252);
-    const ImVec4 control = RGBA(42, 42, 39, 255);
-    const ImVec4 controlHover = RGBA(55, 52, 46, 255);
-    const ImVec4 controlActive = RGBA(68, 62, 52, 255);
-    const ImVec4 stroke = RGBA(90, 83, 69, 145);
-    const ImVec4 strokeHi = RGBA(160, 137, 93, 210);
-    const ImVec4 accent = RGBA(242, 177, 62, 255);
-    const ImVec4 accentActive = RGBA(202, 139, 40, 255);
-    const ImVec4 accentSoft = RGBA(189, 134, 48, 110);
-
-    const ImVec4 text = RGBA(232, 229, 221, 255);
-    const ImVec4 textDim = RGBA(154, 151, 142, 255);
-
-    c[ImGuiCol_Text] = text;
-    c[ImGuiCol_TextDisabled] = textDim;
-
-    c[ImGuiCol_WindowBg] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_ChildBg] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_PopupBg] = RGBA(32, 31, 28, 255);
-
-    c[ImGuiCol_Border] = stroke;
-    c[ImGuiCol_BorderShadow] = RGBA(0, 0, 0, 0);
-
-    c[ImGuiCol_FrameBg] = control;
-    c[ImGuiCol_FrameBgHovered] = controlHover;
-    c[ImGuiCol_FrameBgActive] = controlActive;
-
-    c[ImGuiCol_TitleBg] = surfaceRaised;
-    c[ImGuiCol_TitleBgActive] = surfaceRaised;
-    c[ImGuiCol_TitleBgCollapsed] = surfaceBase;
-    c[ImGuiCol_MenuBarBg] = surfaceRaised;
-
-    c[ImGuiCol_ScrollbarBg] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = RGBA(112, 112, 112, 100);
-    c[ImGuiCol_ScrollbarGrabHovered] = RGBA(132, 132, 132, 155);
-    c[ImGuiCol_ScrollbarGrabActive] = accent;
-
-    c[ImGuiCol_CheckMark] = RGBA(255, 255, 255, 255);
-    c[ImGuiCol_CheckboxSelectedBg] = accentActive;
-    c[ImGuiCol_SliderGrab] = accent;
-    c[ImGuiCol_SliderGrabActive] = RGBA(255, 211, 126, 255);
-
-    c[ImGuiCol_Button] = control;
-    c[ImGuiCol_ButtonHovered] = controlHover;
-    c[ImGuiCol_ButtonActive] = controlActive;
-
-    c[ImGuiCol_Header] = RGBA(44, 39, 30, 235);
-    c[ImGuiCol_HeaderHovered] = RGBA(59, 50, 33, 242);
-    c[ImGuiCol_HeaderActive] = accentSoft;
-
-    c[ImGuiCol_Separator] = stroke;
-    c[ImGuiCol_SeparatorHovered] = strokeHi;
-    c[ImGuiCol_SeparatorActive] = accent;
-
-    c[ImGuiCol_Tab] = RGBA(32, 31, 28, 245);
-    c[ImGuiCol_TabHovered] = RGBA(55, 49, 36, 255);
-    c[ImGuiCol_TabSelected] = RGBA(65, 52, 29, 255);
-    c[ImGuiCol_TabSelectedOverline] = accent;
-    c[ImGuiCol_TabDimmed] = RGBA(28, 28, 25, 235);
-    c[ImGuiCol_TabDimmedSelected] = RGBA(50, 42, 28, 245);
-    c[ImGuiCol_TabDimmedSelectedOverline] = RGBA(242, 177, 62, 170);
-
-    c[ImGuiCol_ResizeGrip] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_ResizeGripHovered] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_ResizeGripActive] = RGBA(0, 0, 0, 0);
-
-    c[ImGuiCol_InputTextCursor] = accent;
-    c[ImGuiCol_PlotLines] = accent;
-    c[ImGuiCol_PlotLinesHovered] = RGBA(255, 211, 126, 255);
-    c[ImGuiCol_PlotHistogram] = RGBA(252, 225, 115, 255);
-    c[ImGuiCol_PlotHistogramHovered] = RGBA(255, 235, 150, 255);
-
-    c[ImGuiCol_TableHeaderBg] = surfaceRaised;
-    c[ImGuiCol_TableBorderStrong] = stroke;
-    c[ImGuiCol_TableBorderLight] = RGBA(104, 93, 70, 120);
-    c[ImGuiCol_TableRowBg] = RGBA(0, 0, 0, 0);
-    c[ImGuiCol_TableRowBgAlt] = RGBA(255, 255, 255, 10);
-
-    c[ImGuiCol_NavCursor] = accent;
-    c[ImGuiCol_NavWindowingHighlight] = accentSoft;
-    c[ImGuiCol_NavWindowingDimBg] = RGBA(0, 0, 0, 120);
-
-    c[ImGuiCol_TextLink] = accent;
-    c[ImGuiCol_TextSelectedBg] = RGBA(176, 125, 43, 120);
-    c[ImGuiCol_TreeLines] = RGBA(100, 100, 100, 115);
-    c[ImGuiCol_DragDropTarget] = accent;
-    c[ImGuiCol_DragDropTargetBg] = RGBA(176, 125, 43, 70);
-    c[ImGuiCol_UnsavedMarker] = RGBA(252, 225, 115, 255);
-    c[ImGuiCol_ModalWindowDimBg] = RGBA(0, 0, 0, 140);
+    const auto col = [](ImU32 color) { return OverlayTheme::ToVec4(color); };
+    c[ImGuiCol_Text] = col(OverlayTheme::Text);
+    c[ImGuiCol_TextDisabled] = col(OverlayTheme::Muted);
+    c[ImGuiCol_WindowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_PopupBg] = col(IM_COL32(24, 30, 41, 252));
+    c[ImGuiCol_Border] = col(OverlayTheme::LineSoft);
+    c[ImGuiCol_BorderShadow] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_FrameBg] = col(OverlayTheme::InputBg);
+    c[ImGuiCol_FrameBgHovered] = col(OverlayTheme::HoverBg);
+    c[ImGuiCol_FrameBgActive] = col(OverlayTheme::ActiveBg);
+    c[ImGuiCol_TitleBg] = col(OverlayTheme::SidebarBg);
+    c[ImGuiCol_TitleBgActive] = col(OverlayTheme::SidebarBg);
+    c[ImGuiCol_TitleBgCollapsed] = col(OverlayTheme::SidebarBg);
+    c[ImGuiCol_MenuBarBg] = col(OverlayTheme::PanelBg);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_ScrollbarGrab] = col(OverlayTheme::WithAlpha(OverlayTheme::Line, 0.95f));
+    c[ImGuiCol_ScrollbarGrabHovered] = col(OverlayTheme::WithAlpha(OverlayTheme::Muted, 0.85f));
+    c[ImGuiCol_ScrollbarGrabActive] = col(OverlayTheme::Accent);
+    c[ImGuiCol_CheckMark] = col(OverlayTheme::AccentInk);
+    c[ImGuiCol_CheckboxSelectedBg] = col(OverlayTheme::Accent);
+    c[ImGuiCol_SliderGrab] = col(OverlayTheme::Accent);
+    c[ImGuiCol_SliderGrabActive] = col(OverlayTheme::AccentHover);
+    c[ImGuiCol_Button] = col(OverlayTheme::InputBg);
+    c[ImGuiCol_ButtonHovered] = col(OverlayTheme::HoverBg);
+    c[ImGuiCol_ButtonActive] = col(OverlayTheme::ActiveBg);
+    c[ImGuiCol_Header] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_HeaderHovered] = col(OverlayTheme::HoverBg);
+    c[ImGuiCol_HeaderActive] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_Separator] = col(OverlayTheme::LineSoft);
+    c[ImGuiCol_SeparatorHovered] = col(OverlayTheme::Accent);
+    c[ImGuiCol_SeparatorActive] = col(OverlayTheme::Accent);
+    c[ImGuiCol_Tab] = col(OverlayTheme::PanelBg);
+    c[ImGuiCol_TabHovered] = col(OverlayTheme::HoverBg);
+    c[ImGuiCol_TabSelected] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_TabSelectedOverline] = col(OverlayTheme::Accent);
+    c[ImGuiCol_TabDimmed] = col(OverlayTheme::SidebarBg);
+    c[ImGuiCol_TabDimmedSelected] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_TabDimmedSelectedOverline] = col(OverlayTheme::Accent);
+    c[ImGuiCol_ResizeGrip] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_ResizeGripHovered] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_ResizeGripActive] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_InputTextCursor] = col(OverlayTheme::Accent);
+    c[ImGuiCol_PlotLines] = col(OverlayTheme::Accent);
+    c[ImGuiCol_PlotLinesHovered] = col(OverlayTheme::AccentHover);
+    c[ImGuiCol_PlotHistogram] = col(OverlayTheme::Accent2);
+    c[ImGuiCol_PlotHistogramHovered] = col(OverlayTheme::AccentHover);
+    c[ImGuiCol_TableHeaderBg] = col(OverlayTheme::PanelBg);
+    c[ImGuiCol_TableBorderStrong] = col(OverlayTheme::Line);
+    c[ImGuiCol_TableBorderLight] = col(OverlayTheme::LineSoft);
+    c[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.018f);
+    c[ImGuiCol_NavCursor] = col(OverlayTheme::Accent);
+    c[ImGuiCol_NavWindowingHighlight] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.45f);
+    c[ImGuiCol_TextLink] = col(OverlayTheme::Accent);
+    c[ImGuiCol_TextSelectedBg] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_TreeLines] = col(OverlayTheme::Line);
+    c[ImGuiCol_DragDropTarget] = col(OverlayTheme::Accent);
+    c[ImGuiCol_DragDropTargetBg] = col(OverlayTheme::AccentSoft);
+    c[ImGuiCol_UnsavedMarker] = col(OverlayTheme::Warning);
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.55f);
 }
 
 enum class SidebarIconKind
@@ -430,8 +418,8 @@ static void DrawTopNavigation()
     ImVec2 panelSize = ImGui::CalcTextSize(panel);
     draw->AddText(ImVec2(textX, window.y + (titleHeight - panelSize.y) * 0.5f), text, panel);
     textX += panelSize.x + 10.0f * scale;
-    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.22");
-    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.22");
+    ImVec2 versionSize = ImGui::CalcTextSize("v0.18.23");
+    draw->AddText(ImVec2(textX, window.y + (titleHeight - versionSize.y) * 0.5f), dim, "v0.18.23");
 
     // Small status at the right of the title line. Emergency stop (F9) and
     // the pause hotkey both make the paused state obvious.
@@ -791,6 +779,315 @@ static bool DrawSidebarTabButton(const OverlayTabItem& tab, bool selected, float
     }
 
     return pressed;
+}
+
+
+using OverlayUI::S;
+using OverlayUI::Glyph;
+
+// ── New Direction-A application shell ─────────────────────────────────────
+// The old top tab bar is replaced by a 46px titlebar + 176px left sidebar.
+// All pages keep their previous draw functions and config bindings.
+static bool g_sidebarCollapsedByUser = false;
+static float g_lastSidebarWidth = 176.0f;
+static std::string g_shellToast;
+static bool g_shellToastError = false;
+static double g_shellToastAt = -100.0;
+
+static void ShowShellToast(bool isError, const std::string& message)
+{
+    g_shellToast = message;
+    g_shellToastError = isError;
+    g_shellToastAt = ImGui::GetTime();
+}
+
+static void DrawBrandLogo(ImDrawList* draw, const ImVec2& topLeft, float size)
+{
+    const ImVec2 c(topLeft.x + size * 0.5f, topLeft.y + size * 0.5f);
+    const float r = size * 0.45f;
+    ImVec2 points[6];
+    for (int i = 0; i < 6; ++i)
+    {
+        const float a = -1.5707963f + i * 1.0471976f;
+        points[i] = ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+    }
+    for (int i = 0; i < 6; ++i)
+        draw->AddLine(points[i], points[(i + 1) % 6], OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.95f), 1.5f);
+    draw->AddCircle(c, size * 0.235f, OverlayTheme::WithAlpha(OverlayTheme::Accent2, 0.95f), 24, 1.5f);
+    draw->AddLine(ImVec2(c.x, c.y - size * 0.32f), ImVec2(c.x, c.y - size * 0.16f), OverlayTheme::Accent, 1.5f);
+    draw->AddLine(ImVec2(c.x, c.y + size * 0.16f), ImVec2(c.x, c.y + size * 0.32f), OverlayTheme::Accent, 1.5f);
+    draw->AddLine(ImVec2(c.x - size * 0.32f, c.y), ImVec2(c.x - size * 0.16f, c.y), OverlayTheme::Accent, 1.5f);
+    draw->AddLine(ImVec2(c.x + size * 0.16f, c.y), ImVec2(c.x + size * 0.32f, c.y), OverlayTheme::Accent, 1.5f);
+    draw->AddCircleFilled(c, size * 0.055f, OverlayTheme::Accent, 10);
+}
+
+static void DrawShellToast(const ImVec2& windowPos, const ImVec2& windowSize)
+{
+    const double age = ImGui::GetTime() - g_shellToastAt;
+    if (g_shellToast.empty() || age < 0.0 || age > 5.0)
+        return;
+    const float sc = OverlayRuntimeUiScale();
+    const float alpha = age > 4.2 ? static_cast<float>((5.0 - age) / 0.8) : 1.0f;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const float wrap = S(430.0f);
+    const ImVec2 textSize = ImGui::CalcTextSize(g_shellToast.c_str(), nullptr, false, wrap);
+    const float w = std::min(windowSize.x - 48.0f * sc, std::max(S(220.0f), textSize.x + S(26.0f)));
+    const float h = std::max(S(38.0f), textSize.y + S(18.0f));
+    const ImVec2 a(windowPos.x + windowSize.x - w - S(20.0f), windowPos.y + windowSize.y - h - S(16.0f));
+    const ImVec2 b(a.x + w, a.y + h);
+    const ImU32 accent = g_shellToastError ? OverlayTheme::Error : OverlayTheme::Success;
+    draw->AddRectFilled(ImVec2(a.x + 2.0f, a.y + 4.0f), ImVec2(b.x + 2.0f, b.y + 4.0f), IM_COL32(0, 0, 0, 78), 9.0f * sc);
+    draw->AddRectFilled(a, b, OverlayTheme::WithAlpha(OverlayTheme::PanelBg, 0.98f * alpha), 9.0f * sc);
+    draw->AddRect(a, b, OverlayTheme::WithAlpha(accent, 0.55f * alpha), 9.0f * sc, 0, 1.0f);
+    draw->AddRectFilled(ImVec2(a.x, a.y + 8.0f * sc), ImVec2(a.x + S(2.5f), b.y - 8.0f * sc), OverlayTheme::WithAlpha(accent, alpha), 2.0f);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + S(14.0f), a.y + S(9.0f)),
+        OverlayTheme::WithAlpha(OverlayTheme::Text, alpha), g_shellToast.c_str());
+}
+
+static void DrawWindowChromeButtons(const ImVec2& windowPos, const ImVec2& windowSize, float titleH, float sc)
+{
+    const float bw = S(28.0f), bh = S(27.0f), gap = S(2.0f);
+    const float total = bw * 3.0f + gap * 2.0f;
+    const float bx = windowPos.x + windowSize.x - S(8.0f) - total;
+    const float by = windowPos.y + (titleH - bh) * 0.5f;
+    const OverlayWindowGeometry::Mode mode = Overlay_GetWindowMode();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    int action = -1;
+    for (int i = 0; i < 3; ++i)
+    {
+        const ImVec2 a(bx + i * (bw + gap), by);
+        const ImVec2 b(a.x + bw, a.y + bh);
+        g_windowControls.bounds[i] = ImVec4(a.x, a.y, b.x, b.y);
+        ImGui::PushID(900 + i);
+        ImGui::SetCursorScreenPos(a);
+        const bool clicked = ImGui::InvisibleButton("##chrome", ImVec2(bw, bh));
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (hovered || clicked)
+        {
+            const ImU32 hoverBg = i == 2 ? OverlayTheme::WithAlpha(OverlayTheme::Error, 0.22f) : OverlayTheme::HoverBg;
+            draw->AddRectFilled(a, b, hoverBg, S(6.0f));
+        }
+        const ImU32 fg = hovered ? (i == 2 ? OverlayTheme::Error : OverlayTheme::Text) : OverlayTheme::Text2;
+        const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        if (i == 0)
+        {
+            draw->AddLine(ImVec2(c.x - S(6.0f), c.y), ImVec2(c.x + S(6.0f), c.y), fg, 1.5f);
+        }
+        else if (i == 1)
+        {
+            if (mode == OverlayWindowGeometry::Mode::Maximized || mode == OverlayWindowGeometry::Mode::Fullscreen)
+            {
+                draw->AddRect(ImVec2(c.x - S(3.0f), c.y - S(6.0f)), ImVec2(c.x + S(6.0f), c.y + S(3.0f)), fg, 1.0f, 0, 1.5f);
+                draw->AddRect(ImVec2(c.x - S(6.0f), c.y - S(3.0f)), ImVec2(c.x + S(3.0f), c.y + S(6.0f)), fg, 1.0f, 0, 1.5f);
+            }
+            else
+            {
+                draw->AddRect(ImVec2(c.x - S(5.5f), c.y - S(5.5f)), ImVec2(c.x + S(5.5f), c.y + S(5.5f)), fg, 1.0f, 0, 1.5f);
+            }
+        }
+        else
+        {
+            draw->AddLine(ImVec2(c.x - S(5.0f), c.y - S(5.0f)), ImVec2(c.x + S(5.0f), c.y + S(5.0f)), fg, 1.5f);
+            draw->AddLine(ImVec2(c.x + S(5.0f), c.y - S(5.0f)), ImVec2(c.x - S(5.0f), c.y + S(5.0f)), fg, 1.5f);
+        }
+        if (hovered)
+        {
+            if (i == 0) ImGui::SetTooltip("%s", SunZh::Zh("Hide overlay\nUse the overlay hotkey to show it again."));
+            else if (i == 1) ImGui::SetTooltip("%s", SunZh::Zh(mode == OverlayWindowGeometry::Mode::Windowed ? "Maximize window" : "Restore window size"));
+            else ImGui::SetTooltip("%s", SunZh::Zh("Close / hide overlay"));
+        }
+        if (clicked) action = i;
+    }
+    if (action == 0) Overlay_Hide();
+    else if (action == 1) Overlay_ToggleMaximized();
+    else if (action == 2) Overlay_Hide();
+}
+
+static float DrawGenericPageHeading(const char* title, const char* description, float x, float y, float width)
+{
+    const float sc = OverlayRuntimeUiScale();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float left = x + S(22.0f);
+    if (OverlayFonts::Title)
+        draw->AddText(OverlayFonts::Title, S(21.0f), ImVec2(left, y + S(11.0f)), OverlayTheme::Text, SunZh::Zh(title));
+    if (description && description[0])
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(12.0f), ImVec2(left, y + S(40.0f)), OverlayTheme::Muted, SunZh::Zh(description));
+    return S(68.0f);
+}
+
+static void DrawApplicationShell(float& contentX, float& contentY, float& contentW, float& contentH)
+{
+    const float sc = OverlayRuntimeUiScale();
+    const ImVec2 wp = ImGui::GetWindowPos();
+    const ImVec2 ws = ImGui::GetWindowSize();
+    const float titleH = S(46.0f);
+    const bool narrow = ws.x < S(880.0f);
+    const bool collapsed = narrow || g_sidebarCollapsedByUser;
+    const float sidebarW = collapsed ? S(60.0f) : S(176.0f);
+    g_lastSidebarWidth = sidebarW;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 wmax(wp.x + ws.x, wp.y + ws.y);
+    const float radius = S(12.0f);
+
+    // Rounded shell: base -> content -> sidebar -> titlebar.
+    draw->AddRectFilled(wp, wmax, OverlayTheme::WindowBg, radius, ImDrawFlags_RoundCornersAll);
+    draw->AddRectFilled(ImVec2(wp.x + sidebarW, wp.y + titleH), wmax, OverlayTheme::ContentBg, radius, ImDrawFlags_RoundCornersBottomRight);
+    draw->AddRectFilled(ImVec2(wp.x, wp.y + titleH), ImVec2(wp.x + sidebarW, wmax.y), OverlayTheme::SidebarBg, radius, ImDrawFlags_RoundCornersBottomLeft);
+    draw->AddRectFilled(wp, ImVec2(wmax.x, wp.y + titleH), OverlayTheme::SidebarBg, radius, ImDrawFlags_RoundCornersTop);
+    draw->AddLine(ImVec2(wp.x + sidebarW, wp.y + titleH), ImVec2(wp.x + sidebarW, wmax.y), OverlayTheme::Line, 1.0f);
+    draw->AddLine(ImVec2(wp.x + sidebarW, wp.y + titleH), ImVec2(wmax.x, wp.y + titleH), OverlayTheme::Line, 1.0f);
+    // Restrained aurora accent along the top of the content area.
+    draw->AddRectFilledMultiColor(ImVec2(wp.x + sidebarW + 1.0f, wp.y),
+        ImVec2(wp.x + sidebarW + std::min(ws.x - sidebarW - 1.0f, S(520.0f)), wp.y + S(1.5f)),
+        OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.78f), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.0f),
+        OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.0f), OverlayTheme::WithAlpha(OverlayTheme::Accent, 0.0f));
+
+    // Brand block (title bar, left).
+    DrawBrandLogo(draw, ImVec2(wp.x + S(13.0f), wp.y + (titleH - S(23.0f)) * 0.5f), S(23.0f));
+    const float brandX = wp.x + S(45.0f);
+    draw->AddText(OverlayFonts::Bold ? OverlayFonts::Bold : ImGui::GetFont(), S(12.5f), ImVec2(brandX, wp.y + S(8.0f)),
+        OverlayTheme::Text, "PUBG-ASSIST");
+    draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.0f), ImVec2(brandX, wp.y + S(25.0f)),
+        OverlayTheme::Muted, "v0.18.23  CONTROL PANEL");
+
+    // Top-right state + window buttons.
+    DrawWindowChromeButtons(wp, ws, titleH, sc);
+    const bool paused = detectionBuffer.isPaused();
+    const char* state = SunZh::Zh(paused ? "● Paused" : "● Loaded");
+    const float stateW = ImGui::CalcTextSize(state).x;
+    const float controlsLeft = g_windowControls.bounds[0].x;
+    draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(11.5f),
+        ImVec2(controlsLeft - S(15.0f) - stateW, wp.y + (titleH - S(11.5f) * 1.25f) * 0.5f),
+        paused ? OverlayTheme::Warning : OverlayTheme::Success, state);
+
+    // Sidebar: console + nav.
+    const float navX = wp.x + (collapsed ? S(6.0f) : S(9.0f));
+    const float navW = sidebarW - (collapsed ? S(12.0f) : S(18.0f));
+    const float navCenterX = wp.x + sidebarW * 0.5f;
+    if (!collapsed)
+    {
+        draw->AddText(OverlayFonts::Mono ? OverlayFonts::Mono : ImGui::GetFont(), S(9.0f), ImVec2(wp.x + S(16.0f), wp.y + titleH + S(11.0f)),
+            OverlayTheme::Muted, SunZh::Zh("Console"));
+    }
+    const int tabCount = static_cast<int>(sizeof(kOverlayTabs) / sizeof(kOverlayTabs[0]));
+    float itemY = wp.y + titleH + S(collapsed ? 12.0f : 30.0f);
+    const Glyph navGlyphs[] = { Glyph::Sliders, Glyph::Mouse, Glyph::Keyboard, Glyph::Book };
+    for (int i = 0; i < tabCount; ++i)
+    {
+        const ImVec2 a(navX, itemY);
+        const ImVec2 b(navX + navW, itemY + S(36.0f));
+        ImGui::PushID(800 + i);
+        ImGui::SetCursorScreenPos(a);
+        const bool clicked = ImGui::InvisibleButton("##nav", ImVec2(navW, S(36.0f)));
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const bool selected = g_activeOverlayTab == i;
+        if (selected)
+        {
+            draw->AddRectFilled(a, b, OverlayTheme::AccentSoft, S(7.0f));
+            draw->AddRectFilled(ImVec2(wp.x + S(1.0f), a.y + S(10.0f)), ImVec2(wp.x + S(3.0f), b.y - S(10.0f)), OverlayTheme::Accent, S(1.0f));
+        }
+        else if (hovered) draw->AddRectFilled(a, b, OverlayTheme::HoverBg, S(7.0f));
+        const ImU32 fg = selected ? OverlayTheme::Accent : hovered ? OverlayTheme::Text : OverlayTheme::Text2;
+        if (collapsed)
+            OverlayUI::DrawGlyph(draw, navGlyphs[i], ImVec2(navCenterX, (a.y + b.y) * 0.5f), S(18.0f), fg, S(1.7f));
+        else
+        {
+            OverlayUI::DrawGlyph(draw, navGlyphs[i], ImVec2(a.x + S(17.0f), (a.y + b.y) * 0.5f), S(18.0f), fg, S(1.7f));
+            draw->AddText(selected && OverlayFonts::Bold ? OverlayFonts::Bold : (OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont()), S(13.0f),
+                ImVec2(a.x + S(31.0f), (a.y + b.y) * 0.5f - S(13.0f) * 0.62f), selected ? OverlayTheme::Text : (hovered ? OverlayTheme::Text : OverlayTheme::Text2), SunZh::Zh(kOverlayTabs[i].label));
+        }
+        if (hovered && collapsed) ImGui::SetTooltip("%s", SunZh::Zh(kOverlayTabs[i].label));
+        if (clicked)
+        {
+            if (g_activeOverlayTab != i) NodeEditor_EndInteraction();
+            g_activeOverlayTab = i;
+        }
+        itemY += S(38.0f);
+    }
+
+    // Sidebar bottom: configuration profile card, saved state, collapse.
+    const float bottomY = wp.y + ws.y - S(10.0f);
+    const float collapseSize = S(22.0f);
+    const ImVec2 collapseA(wp.x + sidebarW - S(11.0f) - collapseSize, bottomY - collapseSize);
+    if (!collapsed)
+    {
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(10.5f), ImVec2(wp.x + S(12.0f), bottomY - S(18.0f)),
+            OverlayTheme::Muted, SunZh::Zh("Stable base · 2026-12-22"));
+    }
+    ImGui::PushID(880);
+    ImGui::SetCursorScreenPos(collapseA);
+    const bool collapseClicked = ImGui::InvisibleButton("##collapse", ImVec2(collapseSize, collapseSize));
+    const bool collapseHovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    g_sidebarToggleRect = { static_cast<LONG>(collapseA.x), static_cast<LONG>(collapseA.y), static_cast<LONG>(collapseA.x + collapseSize), static_cast<LONG>(collapseA.y + collapseSize) };
+    if (collapseHovered) draw->AddRectFilled(collapseA, ImVec2(collapseA.x + collapseSize, collapseA.y + collapseSize), OverlayTheme::HoverBg, S(5.0f));
+    OverlayUI::DrawGlyph(draw, collapsed ? OverlayUI::Glyph::ChevronRight : OverlayUI::Glyph::ChevronLeft,
+        ImVec2(collapseA.x + collapseSize * 0.5f, collapseA.y + collapseSize * 0.5f), S(14.0f),
+        collapseHovered ? OverlayTheme::Accent : OverlayTheme::Muted, S(1.7f));
+    if (collapseHovered) ImGui::SetTooltip("%s", SunZh::Zh(collapsed ? "Expand sidebar" : "Collapse sidebar"));
+    if (collapseClicked && !narrow) g_sidebarCollapsedByUser = !g_sidebarCollapsedByUser;
+
+    if (!collapsed)
+    {
+        const float cardX = wp.x + S(9.0f);
+        const float cardW = sidebarW - S(18.0f);
+        const float cardH = S(82.0f);
+        const float cardY = bottomY - S(24.0f) - cardH - S(8.0f);
+        draw->AddRectFilled(ImVec2(cardX, cardY), ImVec2(cardX + cardW, cardY + cardH), OverlayTheme::PanelBg, S(9.0f));
+        draw->AddRect(ImVec2(cardX, cardY), ImVec2(cardX + cardW, cardY + cardH), OverlayTheme::LineSoft, S(9.0f), 0, 1.0f);
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(10.5f), ImVec2(cardX + S(10.0f), cardY + S(7.0f)),
+            OverlayTheme::Muted, SunZh::Zh("Configuration profiles"));
+        OverlayUI::DrawGlyph(draw, OverlayUI::Glyph::File, ImVec2(cardX + cardW - S(16.0f), cardY + S(14.0f)), S(12.0f), OverlayTheme::Muted, S(1.5f));
+        const float gap = S(5.0f);
+        const float btnW = (cardW - S(16.0f) - gap) * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(cardX + S(8.0f), cardY + S(27.0f)));
+        if (OverlayUI::ActionButton("Export", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Export, ImVec2(btnW, S(27.0f)), "##profile_export"))
+        {
+            std::string msg;
+            if (Overlay_ExportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration exported to the selected file."));
+            else if (!msg.empty()) ShowShellToast(true, msg);
+        }
+        ImGui::SetCursorScreenPos(ImVec2(cardX + S(8.0f) + btnW + gap, cardY + S(27.0f)));
+        if (OverlayUI::ActionButton("Import", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Import, ImVec2(btnW, S(27.0f)), "##profile_import"))
+        {
+            std::string msg;
+            if (Overlay_ImportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration imported and saved."));
+            else if (!msg.empty()) ShowShellToast(true, msg);
+        }
+        OverlayUI::DrawGlyph(draw, OverlayUI::Glyph::Check, ImVec2(cardX + S(16.0f), cardY + S(68.0f)), S(11.0f), OverlayTheme::Success, S(1.8f));
+        draw->AddText(OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont(), S(10.0f), ImVec2(cardX + S(25.0f), cardY + S(61.0f)),
+            OverlayTheme::Muted, SunZh::Zh("Changes auto-saved"));
+    }
+    else
+    {
+        // Icon-only profile actions when the sidebar is collapsed.
+        const float bx = wp.x + (sidebarW - S(30.0f)) * 0.5f;
+        const float by = bottomY - S(24.0f) - S(34.0f) * 2.0f - S(6.0f);
+        ImGui::SetCursorScreenPos(ImVec2(bx, by));
+        if (OverlayUI::ActionButton("", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Export, ImVec2(S(30.0f), S(30.0f)), "##profile_export_icon"))
+        {
+            std::string msg;
+            if (Overlay_ExportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration exported to the selected file."));
+            else if (!msg.empty()) ShowShellToast(true, msg);
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", SunZh::Zh("Export config..."));
+        ImGui::SetCursorScreenPos(ImVec2(bx, by + S(34.0f)));
+        if (OverlayUI::ActionButton("", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Import, ImVec2(S(30.0f), S(30.0f)), "##profile_import_icon"))
+        {
+            std::string msg;
+            if (Overlay_ImportConfigProfile(msg)) ShowShellToast(false, SunZh::Zh("Configuration imported and saved."));
+            else if (!msg.empty()) ShowShellToast(true, msg);
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", SunZh::Zh("Import config..."));
+    }
+
+    contentX = wp.x + sidebarW;
+    contentY = wp.y + titleH;
+    contentW = ws.x - sidebarW;
+    contentH = ws.y - titleH;
+    ImGui::SetCursorScreenPos(ImVec2(contentX, contentY));
 }
 
 static UINT GetDpiForWindowSafe(HWND hwnd)
@@ -1465,7 +1762,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
             if (top) return HTTOP;
             if (bottom) return HTBOTTOM;
 
-            if (pt.y >= rc.top && pt.y < rc.top + DRAG_BAR_HEIGHT_PX)
+            if (pt.y >= rc.top && pt.y < rc.top + static_cast<int>(std::lround(DRAG_BAR_HEIGHT_PX * (g_runtimeUiScale > 0.0f ? g_runtimeUiScale : 1.0f))))
             {
                 if (::PtInRect(&g_sidebarToggleRect, pt) ||
                     (ActiveWorkflowId()!=0 && NodeEditor_ToolbarContainsPoint(static_cast<float>(pt.x), static_cast<float>(pt.y))))
@@ -1589,26 +1886,35 @@ void SetupImGui()
     fontConfig.OversampleH = 3;
     fontConfig.OversampleV = 2;
     fontConfig.PixelSnapH = true;
-    ImFont* uiFont = nullptr;
-    for (const char* fontPath : {
-             "C:\\Windows\\Fonts\\msyh.ttc",
-             "C:\\Windows\\Fonts\\msyh.ttf",
-             "C:\\Windows\\Fonts\\simhei.ttf",
-             "C:\\Windows\\Fonts\\simsun.ttc" })
+    auto loadFont = [&](std::initializer_list<const char*> paths, float size) -> ImFont* {
+        for (const char* fontPath : paths)
+        {
+            ImFontConfig cfg = fontConfig;
+            ImFont* font = io.Fonts->AddFontFromFileTTF(fontPath, size, &cfg);
+            if (font) return font;
+        }
+        return nullptr;
+    };
+    OverlayFonts::UI = loadFont({ "C:\\Windows\\Fonts\\msyh.ttc", "C:\\Windows\\Fonts\\msyh.ttf",
+        "C:\\Windows\\Fonts\\simhei.ttf", "C:\\Windows\\Fonts\\simsun.ttc",
+        "C:\\Windows\\Fonts\\segoeui.ttf" }, 14.0f);
+    OverlayFonts::Bold = loadFont({ "C:\\Windows\\Fonts\\msyhbd.ttc", "C:\\Windows\\Fonts\\msyh.ttf",
+        "C:\\Windows\\Fonts\\seguisb.ttf" }, 14.0f);
+    OverlayFonts::Title = loadFont({ "C:\\Windows\\Fonts\\msyhbd.ttc", "C:\\Windows\\Fonts\\msyh.ttc",
+        "C:\\Windows\\Fonts\\seguisb.ttf" }, 21.0f);
+    OverlayFonts::Mono = loadFont({ "C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\CascadiaMono.ttf",
+        "C:\\Windows\\Fonts\\cour.ttf" }, 12.0f);
+    if (!OverlayFonts::UI)
     {
-        uiFont = io.Fonts->AddFontFromFileTTF(fontPath, 16.5f, &fontConfig);
-        if (uiFont) break;
+        ImFont* fallback = io.Fonts->AddFontDefault();
+        OverlayFonts::UI = fallback;
+        OverlayFonts::Bold = fallback;
+        OverlayFonts::Title = fallback;
+        OverlayFonts::Mono = fallback;
     }
-    if (!uiFont)
-    {
-        uiFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 16.5f, &fontConfig);
-        if (!uiFont)
-            uiFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguisb.ttf", 16.5f, &fontConfig);
-    }
-    if (!uiFont)
-    {
-        io.Fonts->AddFontDefault();
-    }
+    if (!OverlayFonts::Bold) OverlayFonts::Bold = OverlayFonts::UI;
+    if (!OverlayFonts::Title) OverlayFonts::Title = OverlayFonts::Bold;
+    if (!OverlayFonts::Mono) OverlayFonts::Mono = OverlayFonts::UI;
 
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
@@ -1725,7 +2031,7 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f * g_runtimeUiScale, 8.0f * g_runtimeUiScale));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
     ImGui::Begin("##editor_root", nullptr,
         ImGuiWindowFlags_NoDecoration |
@@ -1737,8 +2043,6 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
         ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
-
-    DrawMainPanelBackground(ImGui::GetWindowPos(), ImGui::GetWindowSize());
 
     {
         std::lock_guard<std::mutex> lock(configMutex);
@@ -1856,30 +2160,37 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
         bool openCreate=false,openRename=false;
 
         float contentExtraW = 0.0f;
-        const bool graphTab = ActiveWorkflowId()!=0;
-        DrawTopNavigation();
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, graphTab ? ImVec2(0.0f, 0.0f) : ImGui::GetStyle().WindowPadding);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(0, 0, 0, 0));
-        ImGui::BeginChild("##options_content", ImVec2(0.0f, 0.0f),
-            ImGuiChildFlags_AlwaysUseWindowPadding,
-            graphTab ? (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse) : ImGuiWindowFlags_AlwaysVerticalScrollbar);
-        ImGui::PopStyleVar();
-
-        if(g_activeOverlayTab<0)draw_node_workflow(-g_activeOverlayTab);else kOverlayTabs[g_activeOverlayTab].draw();
-
-        contentExtraW = ImGui::GetScrollMaxX();
-        ImGui::EndChild();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-
-        switch (g_windowControls.draw(Overlay_GetWindowMode()))
+        float contentX = 0.0f, contentY = 0.0f, contentW = 0.0f, contentH = 0.0f;
+        DrawApplicationShell(contentX, contentY, contentW, contentH);
+        ImGui::SetCursorScreenPos(ImVec2(contentX, contentY));
+        if (g_activeOverlayTab == 0)
         {
-        case OverlayWindowControls::Action::Hide: Overlay_Hide(); break;
-        case OverlayWindowControls::Action::Maximize: Overlay_ToggleMaximized(); break;
-        case OverlayWindowControls::Action::Fullscreen: Overlay_ToggleFullscreen(); break;
-        default: break;
+            draw_simple_settings();
+        }
+        else if (g_activeOverlayTab < 0)
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+            ImGui::BeginChild("##options_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,
+                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            draw_node_workflow(-g_activeOverlayTab);
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+        }
+        else
+        {
+            const int tabIndex = std::clamp(g_activeOverlayTab, 0, tabCount - 1);
+            const float headerH = DrawGenericPageHeading(kOverlayTabs[tabIndex].label, kOverlayTabs[tabIndex].description, contentX, contentY, contentW);
+            ImGui::SetCursorScreenPos(ImVec2(contentX, contentY + headerH));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(OverlayUI::S(22.0f), 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+            ImGui::BeginChild("##options_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+            kOverlayTabs[tabIndex].draw();
+            contentExtraW = ImGui::GetScrollMaxX();
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
         }
 
         if(openCreate)ImGui::OpenPopup("New workflow");if(openRename)ImGui::OpenPopup("Workflow appearance");
@@ -1904,6 +2215,7 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
             if(ImGui::Button(SunZh::Zh("Done")))ImGui::CloseCurrentPopup();
             if(!workflowError.empty())ImGui::TextWrapped(SunZh::Zh("%s"),workflowError.c_str());ImGui::EndPopup();
         }
+        DrawShellToast(ImGui::GetWindowPos(), ImGui::GetWindowSize());
         if (allowAutoResize)
             TryAutoResizeOverlay(contentExtraW);
 

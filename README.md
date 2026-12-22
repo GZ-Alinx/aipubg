@@ -9,9 +9,9 @@
 
 打开 **[Releases](https://github.com/GZ-Alinx/sunone2-pubg-cn/releases/latest)**，下载：
 
-**`pubg-assist-v0.18.22-prebuilt-win64.zip`（约 62MB）**
+**`pubg-assist-v0.18.23-prebuilt-win64.zip`（约 62MB）**
 
-1. 解压到任意路径，例如 `M:\pubg-v0.18.22-prebuilt`。
+1. 解压到任意路径，例如 `M:\pubg-v0.18.23-prebuilt`。
 2. 双击 `Start_AI.bat`（或 `ai.exe`）。
 3. 按 `Home` 打开菜单。
 
@@ -27,7 +27,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 ## 从源码自己构建（可选）
 
-下载 `pubg-assist-v0.18.22-config-profile-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
+下载 `pubg-assist-v0.18.23-redesign-offline-full.zip`。这个 zip 包含源码、OpenCV 4.13.0 DML 预编译文件、OnnxRuntime/DirectML NuGet 包、模型和 `BUILD_AND_RUN.bat`。
 
 1. 安装 Visual Studio Build Tools 的 C++ 工作负载和 CMake/Ninja：
    ```powershell
@@ -66,7 +66,7 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 
 第一次编译需要几分钟。成功后脚本会把模型复制到 `build\dml\Release\models` 并启动 `ai.exe`。按 `Home` 打开中文菜单。
 
-## 当前版本（v0.18.22）
+## 当前版本（v0.18.23）
 
 - 左侧只保留 4 个页面：基本设置、输入设备、快捷键、使用提示（必读）
 - 基本设置直接修改自瞄、压枪、识别、自动开火参数，不再显示节点流程图
@@ -89,8 +89,8 @@ Start-Process "$env:TEMP\vc_redist.x64.exe" -ArgumentList '/install','/passive',
 - v0.18.18 优化与安全配置：F10 强制恢复控制台（录屏/云桌面可见、不透明度255、界面缩放1.0、窗口居中置前），F12 重新打开时也会自动恢复录屏可见；F9 紧急暂停输出并调出控制台，顶部显示「已暂停」，F3/恢复输出按钮继续；默认开启「仅 PUBG 在前台时输出」；基本设置新增界面缩放、目标丢失后压枪保持秒数；F9/F10 可在快捷键页改键。说明见 docs/safety_recovery.md
 - v0.18.19 武器与倍镜：新增武器 HUD 图标自动识别（自动步枪/连狙/栓狙，置信度默认90%才切换，否则保留上一档）；新增连狙/栓狙瞄准速度与压枪倍率、左右/上下瞄准速度分别调、身体/头部瞄准点 Y 偏移；新增手动倍镜档位及每档压枪倍率（2x1.69、3x2.46、4x3.27、6x4.9、8x6.5，公开数据先验可调）。倍镜自动识别未做（HUD无倍镜文字/准星模板不足，避免误切）；详见 docs/weapon_scope_recognition.md
 
-- v0.18.20~v0.18.21 的倍镜自动识别为已取消实验：v0.18.22 已从代码/UI/模型中移除，倍镜只保留手动档位及倍率。
-- v0.18.22 稳定基线 + 配置档案：以 2026-12-22 截图参数为新的基础值（自瞄速度0.03、死区8、左右1.33/上下1.20、体/头偏移0.27、丢失帧7、提前量0.01、压枪1.4、丢失保持0.3、置信度0.90、只瞄身体、检测框关等；详见 docs/stable_base_profile.md）；新增 .pubgprofile 配置导出/导入（同时包含 config.ini 与 node_graphs.ini，导入前备份当前配置）。
+- v0.18.20~v0.18.21 的倍镜自动识别为已取消实验：v0.18.23 已从代码/UI/模型中移除，倍镜只保留手动档位及倍率。
+- v0.18.23 稳定基线 + 配置档案：以 2026-12-22 截图参数为新的基础值（自瞄速度0.03、死区8、左右1.33/上下1.20、体/头偏移0.27、丢失帧7、提前量0.01、压枪1.4、丢失保持0.3、置信度0.90、只瞄身体、检测框关等；详见 docs/stable_base_profile.md）；新增 .pubgprofile 配置导出/导入（同时包含 config.ini 与 node_graphs.ini，导入前备份当前配置）。
 - Windows CI 的 CTest 7/7 通过
 
 完整修复历史和许可说明见 `FORK_NOTES.md`、`README_CN.txt`、`LICENSE`、`THIRD_PARTY_NOTICES.md`。

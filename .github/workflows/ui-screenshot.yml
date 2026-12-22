@@ -11,23 +11,23 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - name: Download prebuilt v0.18.22
+      - name: Download prebuilt v0.18.23
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.22-prebuilt-win64.zip'
+          $asset = 'pubg-assist-v0.18.23-prebuilt-win64.zip'
           $zip = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.22/$asset" -OutFile $zip
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.23/$asset" -OutFile $zip
           $dest = Join-Path $env:RUNNER_TEMP 'ui_preview'
           Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-          Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.22-prebuilt" | Select-Object Name,Length
+          Get-ChildItem -LiteralPath "$dest\pubg-assist-v0.18.23-prebuilt" | Select-Object Name,Length
           Get-ChildItem C:\Windows\Fonts -Filter 'msyh*' -ErrorAction SilentlyContinue | Select-Object Name
 
       - name: Launch preview and capture window
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.22-prebuilt'
+          $app = Join-Path $env:RUNNER_TEMP 'ui_preview\pubg-assist-v0.18.23-prebuilt'
           $out = Join-Path $env:RUNNER_TEMP 'ui-shot'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $p = Start-Process -FilePath (Join-Path $app 'ai.exe') -ArgumentList '--node-editor-preview' -WorkingDirectory $app -PassThru
@@ -188,7 +188,7 @@ jobs:
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: ui-screenshot-v0.18.22
+          name: ui-screenshot-v0.18.23
           path: ${{ runner.temp }}/ui-shot
           if-no-files-found: error
           retention-days: 14

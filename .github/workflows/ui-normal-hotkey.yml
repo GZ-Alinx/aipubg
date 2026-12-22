@@ -11,20 +11,20 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - name: Download v0.18.22 prebuilt
+      - name: Download v0.18.23 prebuilt
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = 'pubg-assist-v0.18.22-prebuilt-win64.zip'
+          $asset = 'pubg-assist-v0.18.23-prebuilt-win64.zip'
           $zip = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.22/$asset" -OutFile $zip
+          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v0.18.23/$asset" -OutFile $zip
           $dest = Join-Path $env:RUNNER_TEMP 'normal_preview'
           Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
       - name: Launch normal ai.exe and test F12
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $app = Join-Path $env:RUNNER_TEMP 'normal_preview\pubg-assist-v0.18.22-prebuilt'
+          $app = Join-Path $env:RUNNER_TEMP 'normal_preview\pubg-assist-v0.18.23-prebuilt'
           $out = Join-Path $env:RUNNER_TEMP 'normal-test'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $so = Join-Path $out 'stdout.log'; $se = Join-Path $out 'stderr.log'
@@ -77,6 +77,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: normal-test-v0.18.22
+          name: normal-test-v0.18.23
           path: ${{ runner.temp }}/normal-test
           if-no-files-found: warn

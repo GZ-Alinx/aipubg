@@ -247,35 +247,115 @@ bool ImportConfigProfile(std::string& message)
 
 }
 
+namespace
+{
+bool ApplyStableBaseline(std::string& message)
+{
+    const Config before = config;
+    const auto kind = [](NodeGraph::NodeKind value) { return static_cast<int>(value); };
+    bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", 0.03, "max_speed", 0.03, message);
+    if (ok) ok = NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, 1.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 7.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.01, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", 1.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", 0.90, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", 1.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", 1.4, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", 0.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoShootEnabled), "enabled", 0.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_a", config.class_player, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b", config.class_head, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b_enabled", 0.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "class_id", config.class_head, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "enabled", 0.0, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", 0.27, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", 0.27, message);
+    if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", 0.0, message);
+    if (!ok) return false;
+    // Snapshot values from the 2026-12-22 stable setup. The node graph is set
+    // above; keep the config mirror and runtime-only fields in sync.
+    config.disable_headshot = true;
+    config.body_y_offset = 0.27f;
+    config.head_y_offset = 0.27f;
+    config.auto_aim = false;
+    config.tracker_enabled = true;
+    config.ammo_guard_enabled = true;
+    config.safety_foreground_only = true;
+    config.minSpeedMultiplier = 0.03f;
+    config.maxSpeedMultiplier = 0.03f;
+    config.aim_deadzone_px = 8;
+    config.aim_speed_x_multiplier = 1.33f;
+    config.aim_speed_y_multiplier = 1.20f;
+    config.aim_speed_dmr_multiplier = 1.0f;
+    config.aim_speed_bolt_multiplier = 1.0f;
+    config.weapon_auto_recognize = true;
+    config.weapon_confidence_threshold = 0.90f;
+    config.weapon_profile = 0;
+    config.scope_profile = 1;
+    config.scope_recoil_2x = 1.69f;
+    config.scope_recoil_3x = 2.46f;
+    config.scope_recoil_4x = 3.27f;
+    config.scope_recoil_6x = 4.90f;
+    config.scope_recoil_8x = 6.50f;
+    config.weapon_recoil_dmr = 1.0f;
+    config.weapon_recoil_bolt = 1.0f;
+    config.predictionInterval = 0.01f;
+    config.kalman_enabled = true;
+    config.easynorecoil = true;
+    config.easynorecoilstrength = 1.4f;
+    config.recoil_target_hold_sec = 0.3f;
+    config.confidence_threshold = 0.90f;
+    config.auto_shoot = false;
+    config.game_overlay_enabled = false;
+    config.game_overlay_draw_boxes = false;
+    config.overlay_opacity = 255;
+    config.overlay_ui_scale = 1.0f;
+    config.overlay_exclude_from_capture = false;
+    config.button_targeting = {"RightMouseButton"};
+    config.button_zoom = {"RightMouseButton"};
+    config.button_shoot = {"LeftMouseButton"};
+    config.button_restore_overlay = {"F10"};
+    config.button_emergency_stop = {"F9"};
+    Overlay_ApplicationSettingsChanged(before);
+    Overlay_ApplyCaptureExclusion();
+    return true;
+}
+}
+
+bool Overlay_ExportConfigProfile(std::string& message)
+{
+    return ExportConfigProfile(message);
+}
+
+bool Overlay_ImportConfigProfile(std::string& message)
+{
+    return ImportConfigProfile(message);
+}
+
 void draw_simple_settings()
 {
     const auto workspace = NodeGraph::service().workspace();
     const auto kind = [](NodeGraph::NodeKind value) { return static_cast<int>(value); };
+    const float sc = OverlayRuntimeUiScale();
+    const auto px = [sc](float v) { return v * sc; };
+
     static std::string error;
-    static std::string profileMessage;
     static double savedAt = -100.0;
-    static bool speedDirty=false,missedDirty=false,lookaheadDirty=false,recoilDirty=false,confidenceDirty=false;
-    static bool bodyOffsetDirty=false,headOffsetDirty=false;
-    static float speedDraft=0.03f,lookaheadDraft=0.01f,recoilDraft=1.4f,confidenceDraft=0.90f;
-    static float bodyOffsetDraft=0.27f,headOffsetDraft=0.27f;
-    static int missedDraft=7;
+    static bool speedDirty = false, missedDirty = false, lookaheadDirty = false, recoilDirty = false, confidenceDirty = false;
+    static bool bodyOffsetDirty = false, headOffsetDirty = false;
+    static float speedDraft = 0.03f, lookaheadDraft = 0.01f, recoilDraft = 1.4f, confidenceDraft = 0.90f;
+    static float bodyOffsetDraft = 0.27f, headOffsetDraft = 0.27f;
+    static int missedDraft = 7;
     static auto seenRevision = NodeGraph::service().revision();
     if (NodeGraph::service().revision() != seenRevision)
     {
-        // F4, undo/redo, or another editor can replace the workspace while a
-        // slider draft is still dirty. Drop stale drafts instead of later
-        // overwriting the freshly loaded values.
+        // F4, undo/redo, profile import or another editor can replace the
+        // workspace while a draft is still dirty. Drop stale drafts.
         seenRevision = NodeGraph::service().revision();
-        speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false;
-        bodyOffsetDirty=headOffsetDirty=false;
+        speedDirty = missedDirty = lookaheadDirty = recoilDirty = confidenceDirty = false;
+        bodyOffsetDirty = headOffsetDirty = false;
         savedAt = -100.0;
-    }
-
-    if (!error.empty())
-    {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.42f, 1.0f), "%s%s", SunZh::Zh("Value update failed: "), error.c_str());
-        ImGui::PopTextWrapPos();
+        error.clear();
     }
 
     const auto report = [&](bool ok, const std::string& message)
@@ -285,518 +365,497 @@ void draw_simple_settings()
         else error = message.empty() ? SunZh::Zh("No matching node found. Run Quick Start / F4 reload first.") : message;
     };
 
-    SimpleSection("Aim assist");
-    bool alwaysAim = SimpleParameter(workspace, NodeGraph::NodeKind::AutoAimEnabled, "enabled", 0) != 0;
-    if (OverlayUI::CheckboxRow("Always-on aim (no Right Click needed)", &alwaysAim))
+    const ImVec2 windowPos = ImGui::GetWindowPos();
+    const ImVec2 windowSize = ImGui::GetWindowSize();
+    const ImVec2 areaMin = ImGui::GetCursorScreenPos();
+    const float areaW = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    const float areaH = std::max(1.0f, windowPos.y + windowSize.y - areaMin.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
+    // ── Page heading ─────────────────────────────────────────────────────
+    const float pageLeft = areaMin.x + px(22.0f);
+    if (OverlayFonts::Title)
+        draw->AddText(OverlayFonts::Title, px(21.0f), ImVec2(pageLeft, areaMin.y + px(11.0f)),
+            OverlayTheme::Text, SunZh::Zh("Simple Settings"));
+    const char* subtitle = SunZh::Zh("Adjust aim, recoil, recognition and interface behavior.");
+    if (OverlayFonts::UI)
+        draw->AddText(OverlayFonts::UI, px(12.0f), ImVec2(pageLeft, areaMin.y + px(39.0f)), OverlayTheme::Muted, subtitle);
+    if (areaW >= px(700.0f))
     {
-        std::string message;
-        report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", alwaysAim ? 1.0 : 0.0, message), message);
+        ImFont* subFont = OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont();
+        const ImVec2 subSize = subFont->CalcTextSizeA(px(12.0f), FLT_MAX, 0.0f, subtitle);
+        const char* preset = SunZh::Zh("Stable base");
+        ImFont* presetFont = OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont();
+        const ImVec2 presetSize = presetFont->CalcTextSizeA(px(10.0f), FLT_MAX, 0.0f, preset);
+        const float chipX = pageLeft + subSize.x + px(9.0f);
+        const float chipY = areaMin.y + px(37.0f);
+        const float chipW = presetSize.x + px(26.0f);
+        draw->AddRectFilled(ImVec2(chipX, chipY), ImVec2(chipX + chipW, chipY + px(20.0f)), OverlayTheme::PanelBg, px(5.0f));
+        draw->AddRect(ImVec2(chipX, chipY), ImVec2(chipX + chipW, chipY + px(20.0f)), OverlayTheme::LineSoft, px(5.0f), 0, 1.0f);
+        draw->AddCircleFilled(ImVec2(chipX + px(8.0f), chipY + px(10.0f)), px(2.0f), OverlayTheme::Accent, 10);
+        draw->AddText(presetFont, px(10.0f), ImVec2(chipX + px(14.0f), chipY + (px(20.0f) - presetSize.y) * 0.5f), OverlayTheme::Text2, preset);
     }
 
-    int aimPart = 3;
-    if (SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_b_enabled", 1) == 0)
-        aimPart = static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_a", config.class_player)) == config.class_head ? 1 : 0;
-    else if (SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "enabled", 0) != 0 &&
-             static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "class_id", config.class_head)) == config.class_head)
-        aimPart = 2;
-    const char* aimParts[] = {
-        SunZh::Zh("Body only (optional)"),
-        SunZh::Zh("Head only"),
-        SunZh::Zh("Head preferred (v0.18.4 baseline)"),
-        SunZh::Zh("Both classes (no preference)")
-    };
-    if (OverlayUI::ComboRow("Aim part", &aimPart, aimParts, 4))
+    const ImVec2 restoreSize = OverlayUI::ButtonMeasure("Restore stable baseline", OverlayUI::Glyph::Rotate);
+    const ImVec2 applySize = OverlayUI::ButtonMeasure("Apply & save", OverlayUI::Glyph::Check);
+    const float actionGap = px(6.0f);
+    const float actionX = areaMin.x + areaW - px(22.0f) - restoreSize.x - actionGap - applySize.x;
+    const float actionY = areaMin.y + px(10.0f);
+    ImGui::SetCursorScreenPos(ImVec2(actionX, actionY));
+    if (OverlayUI::ActionButton("Restore stable baseline", OverlayUI::ButtonKind::Secondary, OverlayUI::Glyph::Rotate, restoreSize, "##restore_baseline"))
     {
         std::string message;
-        bool ok = true;
-        const int filterKind = kind(NodeGraph::NodeKind::FilterClasses);
-        const int preferKind = kind(NodeGraph::NodeKind::PreferClass);
-        if (aimPart == 0)
-        {
-            ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 0.0, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
-        }
-        else if (aimPart == 1)
-        {
-            ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_head, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 0.0, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
-        }
-        else if (aimPart == 2)
-        {
-            ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "class_id", config.class_head, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 1.0, message);
-        }
-        else
-        {
-            ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
-            if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
-        }
+        const bool ok = ApplyStableBaseline(message);
         report(ok, message);
-    }
-
-    if (!speedDirty) speedDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::SpeedCurve, "max_speed", 0.03), 0.01, 0.5));
-    bool speedFinished = false;
-    const bool speedChanged = OverlayUI::SliderFloatRow("Aim speed (per-frame correction ratio)", &speedDraft, 0.01f, 0.5f, "%.2f", "##value", &speedFinished);
-    if (speedChanged) speedDirty = true;
-    if (speedFinished && speedDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", speedDraft, "max_speed", speedDraft, message);
-        report(ok, message);
-        if (ok) speedDirty = false;
-    }
-
-    int deadzone = std::clamp(config.aim_deadzone_px, 1, 50);
-    if (OverlayUI::SliderIntRow("Aim dead zone (px)", &deadzone, 1, 50))
-    {
-        config.aim_deadzone_px = deadzone;
-        OverlayConfig_MarkDirty();
-    }
-    float aimSpeedX = std::clamp(config.aim_speed_x_multiplier, 0.2f, 3.0f);
-    if (OverlayUI::SliderFloatRow("Aim speed left/right multiplier", &aimSpeedX, 0.2f, 3.0f, "%.2f", "##value"))
-    {
-        config.aim_speed_x_multiplier = aimSpeedX;
-        OverlayConfig_MarkDirty();
-    }
-    float aimSpeedY = std::clamp(config.aim_speed_y_multiplier, 0.2f, 3.0f);
-    if (OverlayUI::SliderFloatRow("Aim speed up/down multiplier", &aimSpeedY, 0.2f, 3.0f, "%.2f", "##value"))
-    {
-        config.aim_speed_y_multiplier = aimSpeedY;
-        OverlayConfig_MarkDirty();
-    }
-
-    if (!bodyOffsetDirty) bodyOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "body_y_offset", config.body_y_offset), 0.0, 1.0));
-    bool bodyOffsetFinished = false;
-    const bool bodyOffsetChanged = OverlayUI::SliderFloatRow("Body aim-point Y offset", &bodyOffsetDraft, 0.0f, 1.0f, "%.2f", "##value", &bodyOffsetFinished);
-    if (bodyOffsetChanged) bodyOffsetDirty = true;
-    if (bodyOffsetFinished && bodyOffsetDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", bodyOffsetDraft, message);
-        report(ok, message);
-        if (ok) bodyOffsetDirty = false;
-    }
-    if (!headOffsetDirty) headOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "head_y_offset", config.head_y_offset), 0.0, 1.0));
-    bool headOffsetFinished = false;
-    const bool headOffsetChanged = OverlayUI::SliderFloatRow("Head aim-point Y offset", &headOffsetDraft, 0.0f, 1.0f, "%.2f", "##value", &headOffsetFinished);
-    if (headOffsetChanged) headOffsetDirty = true;
-    if (headOffsetFinished && headOffsetDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", headOffsetDraft, message);
-        report(ok, message);
-        if (ok) headOffsetDirty = false;
-    }
-
-    bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
-    if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
-    {
-        std::string message;
-        report(NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, lockTarget ? 1.0 : 0.0, message), message);
-    }
-
-    if (!missedDirty) missedDraft = static_cast<int>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TrackDetections, "max_missed_frames", 7), 1.0, 30.0));
-    bool missedFinished = false;
-    const bool missedChanged = OverlayUI::SliderIntRow("Max missed frames", &missedDraft, 1, 30, "%d", "##value", &missedFinished);
-    if (missedChanged) missedDirty = true;
-    if (missedFinished && missedDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", missedDraft, message);
-        report(ok, message);
-        if (ok) missedDirty = false;
-    }
-
-    if (!lookaheadDirty) lookaheadDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::PredictionTime, "lookahead", 0.01), 0.0, 0.1));
-    bool lookaheadFinished = false;
-    const bool lookaheadChanged = OverlayUI::SliderFloatRow("Prediction lookahead (seconds)", &lookaheadDraft, 0.0f, 0.1f, "%.2f", "##value", &lookaheadFinished);
-    if (lookaheadChanged) lookaheadDirty = true;
-    if (lookaheadFinished && lookaheadDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", lookaheadDraft, message);
-        report(ok, message);
-        if (ok) lookaheadDirty = false;
-    }
-
-    bool smoothing = SimpleParameter(workspace, NodeGraph::NodeKind::MotionEstimate, "kalman_enabled", 1) != 0;
-    if (OverlayUI::CheckboxRow("Kalman smoothing", &smoothing))
-    {
-        std::string message;
-        report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", smoothing ? 1.0 : 0.0, message), message);
-    }
-
-    SimpleSection("Recoil");
-    bool recoilEnabled = SimpleParameter(workspace, NodeGraph::NodeKind::RecoilEnabled, "enabled", 0) != 0;
-    if (OverlayUI::CheckboxRow("Enable recoil compensation", &recoilEnabled))
-    {
-        std::string message;
-        report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", recoilEnabled ? 1.0 : 0.0, message), message);
-    }
-    if (!recoilDirty) recoilDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::RecoilStrength, "strength", 1.4), 0.0, 50.0));
-    bool recoilFinished = false;
-    const bool recoilChanged = OverlayUI::SliderFloatRow("Recoil strength", &recoilDraft, 0.0f, 50.0f, "%.1f", "##value", &recoilFinished);
-    if (recoilChanged) recoilDirty = true;
-    if (recoilFinished && recoilDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", recoilDraft, message);
-        report(ok, message);
-        if (ok) recoilDirty = false;
-    }
-    float recoilHold = std::clamp(config.recoil_target_hold_sec, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("Recoil hold after target loss (seconds)", &recoilHold, 0.0f, 10.0f, "%.1f", "##value"))
-    {
-        config.recoil_target_hold_sec = recoilHold;
-        OverlayConfig_MarkDirty();
-    }
-
-    SimpleSection("Recognition");
-    if (!confidenceDirty) confidenceDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::FilterConfidence, "threshold", 0.90), 0.05, 0.95));
-    bool confidenceFinished = false;
-    const bool confidenceChanged = OverlayUI::SliderFloatRow("Confidence threshold", &confidenceDraft, 0.05f, 0.95f, "%.2f", "##value", &confidenceFinished);
-    if (confidenceChanged) confidenceDirty = true;
-    if (confidenceFinished && confidenceDirty)
-    {
-        std::string message;
-        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", confidenceDraft, message);
-        report(ok, message);
-        if (ok) confidenceDirty = false;
-    }
-
-    bool showBoxes = SimpleParameter(workspace, NodeGraph::NodeKind::OverlayOutput, "enabled", 0) != 0;
-    if (OverlayUI::CheckboxRow("Show detection boxes on screen", &showBoxes))
-    {
-        std::string firstMessage, legacyMessage;
-        const bool modern = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", showBoxes ? 1.0 : 0.0, firstMessage);
-        const bool legacy = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RenderOverlay), "enabled", showBoxes ? 1.0 : 0.0, legacyMessage);
-        report(modern || legacy, modern ? legacyMessage : firstMessage);
-    }
-
-    SimpleSection("Weapon & scope");
-    bool weaponAuto = config.weapon_auto_recognize;
-    if (OverlayUI::CheckboxRow("Auto-recognize weapon from HUD icon", &weaponAuto))
-    {
-        config.weapon_auto_recognize = weaponAuto;
-        OverlayConfig_MarkDirty();
-    }
-    int weaponProfile = std::clamp(config.weapon_profile, 0, 4);
-    const char* weaponProfiles[] = {SunZh::Zh("Auto"), SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other")};
-    if (OverlayUI::ComboRow("Weapon profile", &weaponProfile, weaponProfiles, 5))
-    {
-        config.weapon_profile = weaponProfile;
-        OverlayConfig_MarkDirty();
-    }
-    int scopeIndex = std::clamp(config.scope_profile, 1, 6) - 1;
-    const char* scopeItems[] = {SunZh::Zh("1x (red dot/holo)"), "2x", "3x", "4x", "6x", "8x"};
-    if (OverlayUI::ComboRow("Scope profile (match the scope in use)", &scopeIndex, scopeItems, 6))
-    {
-        config.scope_profile = scopeIndex + 1;
-        OverlayConfig_MarkDirty();
-    }
-    int confidencePct = static_cast<int>(std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f));
-    if (OverlayUI::SliderIntRow("Weapon recognition confidence (%)", &confidencePct, 50, 100))
-    {
-        config.weapon_confidence_threshold = static_cast<float>(confidencePct) / 100.0f;
-        OverlayConfig_MarkDirty();
-    }
-    const int detectedClass = g_weapon_class_detected.load();
-    const int detectedPct = g_weapon_confidence_pct.load();
-    if (detectedClass >= 0 && detectedClass < 4)
-    {
-        const char* classNames[] = {SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other")};
-        ImGui::TextDisabled("%s: %s  %d%%", SunZh::Zh("HUD weapon read"), classNames[detectedClass], detectedPct);
-    }
-    else
-        ImGui::TextDisabled("%s", SunZh::Zh("HUD weapon read: not recognized"));
-    float scope2x = std::clamp(config.scope_recoil_2x, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("2x scope recoil multiplier", &scope2x, 0.0f, 10.0f, "%.2f", "##value"))
-    {
-        config.scope_recoil_2x = scope2x;
-        OverlayConfig_MarkDirty();
-    }
-    float scope3x = std::clamp(config.scope_recoil_3x, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("3x scope recoil multiplier", &scope3x, 0.0f, 10.0f, "%.2f", "##value"))
-    {
-        config.scope_recoil_3x = scope3x;
-        OverlayConfig_MarkDirty();
-    }
-    float scope4x = std::clamp(config.scope_recoil_4x, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("4x scope recoil multiplier", &scope4x, 0.0f, 10.0f, "%.2f", "##value"))
-    {
-        config.scope_recoil_4x = scope4x;
-        OverlayConfig_MarkDirty();
-    }
-    float scope6x = std::clamp(config.scope_recoil_6x, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("6x scope recoil multiplier", &scope6x, 0.0f, 10.0f, "%.2f", "##value"))
-    {
-        config.scope_recoil_6x = scope6x;
-        OverlayConfig_MarkDirty();
-    }
-    float scope8x = std::clamp(config.scope_recoil_8x, 0.0f, 10.0f);
-    if (OverlayUI::SliderFloatRow("8x scope recoil multiplier", &scope8x, 0.0f, 10.0f, "%.2f", "##value"))
-    {
-        config.scope_recoil_8x = scope8x;
-        OverlayConfig_MarkDirty();
-    }
-    float dmrRecoil = std::clamp(config.weapon_recoil_dmr, 0.0f, 5.0f);
-    if (OverlayUI::SliderFloatRow("DMR recoil multiplier", &dmrRecoil, 0.0f, 5.0f, "%.2f", "##value"))
-    {
-        config.weapon_recoil_dmr = dmrRecoil;
-        OverlayConfig_MarkDirty();
-    }
-    float boltRecoil = std::clamp(config.weapon_recoil_bolt, 0.0f, 5.0f);
-    if (OverlayUI::SliderFloatRow("Bolt-action recoil multiplier", &boltRecoil, 0.0f, 5.0f, "%.2f", "##value"))
-    {
-        config.weapon_recoil_bolt = boltRecoil;
-        OverlayConfig_MarkDirty();
-    }
-    float dmrAim = std::clamp(config.aim_speed_dmr_multiplier, 0.2f, 3.0f);
-    if (OverlayUI::SliderFloatRow("DMR aim speed multiplier", &dmrAim, 0.2f, 3.0f, "%.2f", "##value"))
-    {
-        config.aim_speed_dmr_multiplier = dmrAim;
-        OverlayConfig_MarkDirty();
-    }
-    float boltAim = std::clamp(config.aim_speed_bolt_multiplier, 0.2f, 3.0f);
-    if (OverlayUI::SliderFloatRow("Bolt-action aim speed multiplier", &boltAim, 0.2f, 3.0f, "%.2f", "##value"))
-    {
-        config.aim_speed_bolt_multiplier = boltAim;
-        OverlayConfig_MarkDirty();
-    }
-
-    SimpleSection("Ammo guard");
-    bool ammoGuard = config.ammo_guard_enabled;
-    if (OverlayUI::CheckboxRow("Pause aim + recoil when the magazine is empty (screen HUD)", &ammoGuard))
-    {
-        config.ammo_guard_enabled = ammoGuard;
-        OverlayConfig_MarkDirty();
-    }
-
-    SimpleSection("Display");
-    int uiOpacity = std::clamp(config.overlay_opacity, 252, 255);
-    if (OverlayUI::SliderIntRow("UI opacity", &uiOpacity, 252, 255))
-    {
-        config.overlay_opacity = uiOpacity;
-        Overlay_SetOpacity(uiOpacity);
-        OverlayConfig_MarkDirty();
-    }
-    float uiScale = std::clamp(config.overlay_ui_scale, 0.85f, 1.35f);
-    if (OverlayUI::SliderFloatRow("UI scale", &uiScale, 0.85f, 1.35f, "%.2f", "##value"))
-    {
-        config.overlay_ui_scale = uiScale;
-        OverlayConfig_MarkDirty();
-    }
-    bool visibleInCapture = !config.overlay_exclude_from_capture;
-    if (OverlayUI::CheckboxRow("Show UI in screen capture / cloud desktop", &visibleInCapture))
-    {
-        config.overlay_exclude_from_capture = !visibleInCapture;
-        Overlay_ApplyCaptureExclusion();
-        OverlayConfig_MarkDirty();
-    }
-
-    SimpleSection("Safety");
-    bool foregroundOnly = config.safety_foreground_only;
-    if (OverlayUI::CheckboxRow("Only output when PUBG is the foreground game", &foregroundOnly))
-    {
-        config.safety_foreground_only = foregroundOnly;
-        OverlayConfig_MarkDirty();
-    }
-    if (OverlayUI::ButtonRow("Recover console", "Recover now (also recenter)", "##recover_console"))
-        Overlay_RecoverConsole();
-    const std::string recoveryKeys = config.joinStrings(config.button_restore_overlay, " + ");
-    ImGui::TextDisabled("%s: %s", SunZh::Zh("Console recovery key"), recoveryKeys.c_str());
-    if (detectionBuffer.isPaused())
-    {
-        ImGui::TextColored(ImVec4(1.0f, 0.58f, 0.36f, 1.0f), "%s", SunZh::Zh("Paused: aim/recoil output is off. Press F3 to resume."));
-        if (OverlayUI::ButtonRow("Paused", "Resume output", "##resume_output"))
-            detectionBuffer.setPaused(false);
-    }
-
-    SimpleSection("Auto shoot");
-    bool autoShoot = SimpleParameter(workspace, NodeGraph::NodeKind::AutoShootEnabled, "enabled", 0) != 0;
-    if (OverlayUI::CheckboxRow("Enable auto shoot", &autoShoot))
-    {
-        std::string message;
-        report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoShootEnabled), "enabled", autoShoot ? 1.0 : 0.0, message), message);
-    }
-
-    SimpleSection("Trigger buttons");
-    if (!key_names.empty() && key_names.size() == key_names_cstrs.size())
-    {
-        std::vector<const char*> keyNamesZh;
-        keyNamesZh.reserve(key_names.size());
-        for (const auto& keyName : key_names) keyNamesZh.push_back(SunZh::Zh(keyName.c_str()));
-        const int noneKey = static_cast<int>(std::find(key_names.begin(), key_names.end(), std::string("None")) - key_names.begin());
-        const auto bindingIndex = [noneKey](const std::vector<std::string>& bindings)
-        {
-            for (const auto& binding : bindings)
-            {
-                const auto found = std::find(key_names.begin(), key_names.end(), binding);
-                if (found != key_names.end() && *found != "None") return static_cast<int>(found - key_names.begin());
-            }
-            return noneKey < static_cast<int>(key_names.size()) ? noneKey : 0;
-        };
-        int aimKey = bindingIndex(config.button_targeting);
-        if (OverlayUI::ComboRow("Aim trigger button", &aimKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
-        {
-            config.button_targeting = { key_names[aimKey] };
-            OverlayConfig_MarkDirty();
-        }
-        int zoomKey = bindingIndex(config.button_zoom);
-        if (OverlayUI::ComboRow("Recoil trigger - zoom/ADS button", &zoomKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
-        {
-            config.button_zoom = { key_names[zoomKey] };
-            OverlayConfig_MarkDirty();
-        }
-        int shootKey = bindingIndex(config.button_shoot);
-        if (OverlayUI::ComboRow("Recoil trigger - fire button", &shootKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
-        {
-            config.button_shoot = { key_names[shootKey] };
-            OverlayConfig_MarkDirty();
-        }
-    }
-
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.32f, 0.26f, 0.15f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.34f, 0.19f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.53f, 0.42f, 0.23f, 1.0f));
-    if (ImGui::Button(SunZh::Zh("Restore stable base parameters (screenshot baseline)"), ImVec2(-1.0f, 0.0f)))
-    {
-        const Config before = config;
-        std::string message;
-        bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", 0.03, "max_speed", 0.03, message);
-        if (ok) ok = NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, 1.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", 7.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", 0.01, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", 1.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", 0.90, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", 1.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", 1.4, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", 0.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoShootEnabled), "enabled", 0.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_a", config.class_player, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b", config.class_head, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterClasses), "class_b_enabled", 0.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "class_id", config.class_head, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PreferClass), "enabled", 0.0, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", 0.27, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", 0.27, message);
-        if (ok) ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", 0.0, message);
         if (ok)
         {
-            // Snapshot values from the 2026-12-22 stable setup. The node graph
-            // is set above; keep the config mirror and runtime-only fields in sync.
-            config.disable_headshot = true;
-            config.body_y_offset = 0.27f;
-            config.head_y_offset = 0.27f;
-            config.auto_aim = false;
-            config.tracker_enabled = true;
-            config.ammo_guard_enabled = true;
-            config.safety_foreground_only = true;
-            config.minSpeedMultiplier = 0.03f;
-            config.maxSpeedMultiplier = 0.03f;
-            config.aim_deadzone_px = 8;
-            config.aim_speed_x_multiplier = 1.33f;
-            config.aim_speed_y_multiplier = 1.20f;
-            config.aim_speed_dmr_multiplier = 1.0f;
-            config.aim_speed_bolt_multiplier = 1.0f;
-            config.weapon_auto_recognize = true;
-            config.weapon_confidence_threshold = 0.90f;
-            config.weapon_profile = 0;
-            config.scope_profile = 1;
-            config.scope_recoil_2x = 1.69f;
-            config.scope_recoil_3x = 2.46f;
-            config.scope_recoil_4x = 3.27f;
-            config.scope_recoil_6x = 4.90f;
-            config.scope_recoil_8x = 6.50f;
-            config.weapon_recoil_dmr = 1.0f;
-            config.weapon_recoil_bolt = 1.0f;
-            config.predictionInterval = 0.01f;
-            config.kalman_enabled = true;
-            config.easynorecoil = true;
-            config.easynorecoilstrength = 1.4f;
-            config.recoil_target_hold_sec = 0.3f;
-            config.confidence_threshold = 0.90f;
-            config.auto_shoot = false;
-            config.game_overlay_enabled = false;
-            config.game_overlay_draw_boxes = false;
-            config.overlay_opacity = 255;
-            config.overlay_ui_scale = 1.0f;
-            config.overlay_exclude_from_capture = false;
-            config.button_targeting = {"RightMouseButton"};
-            config.button_zoom = {"RightMouseButton"};
-            config.button_shoot = {"LeftMouseButton"};
-            config.button_restore_overlay = {"F10"};
-            config.button_emergency_stop = {"F9"};
-            Overlay_ApplicationSettingsChanged(before);
-            Overlay_ApplyCaptureExclusion();
+            speedDirty = missedDirty = lookaheadDirty = recoilDirty = confidenceDirty = bodyOffsetDirty = headOffsetDirty = false;
+            std::string saveError;
+            if (NodeEditor_SaveNow(saveError) && OverlayConfig_SaveNow()) savedAt = ImGui::GetTime();
+            else { error = saveError.empty() ? SunZh::Zh("Could not save configuration.") : saveError; savedAt = -100.0; }
         }
-        report(ok, message);
-        if (ok) { speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=bodyOffsetDirty=headOffsetDirty=false; }
     }
-    ImGui::PopStyleColor(3);
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.27f, 0.55f, 0.25f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.34f, 0.66f, 0.31f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.43f, 0.19f, 1.0f));
-    if (ImGui::Button(SunZh::Zh("Apply & Save configuration"), ImVec2(-1.0f, 0.0f)))
+    ImGui::SetCursorScreenPos(ImVec2(actionX + restoreSize.x + actionGap, actionY));
+    if (OverlayUI::ActionButton("Apply & save", OverlayUI::ButtonKind::Primary, OverlayUI::Glyph::Check, applySize, "##apply_save"))
     {
         std::string saveError;
         const bool graphsSaved = NodeEditor_SaveNow(saveError);
-        if (graphsSaved && OverlayConfig_SaveNow())
-        {
-            savedAt = ImGui::GetTime();
-            error.clear();
-        }
-        else if (graphsSaved)
-        {
-            error = SunZh::Zh("Could not save config.ini. Check that the file is not read-only and try Apply & Save again.");
-        }
-        else
-        {
-            error = saveError;
-        }
+        if (graphsSaved && OverlayConfig_SaveNow()) { savedAt = ImGui::GetTime(); error.clear(); }
+        else if (graphsSaved) error = SunZh::Zh("Could not save config.ini. Check that the file is not read-only and try Apply & Save again.");
+        else error = saveError;
     }
-    ImGui::PopStyleColor(3);
-    if (ImGui::GetTime() - savedAt < 4.0)
-        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", SunZh::Zh("Saved. This configuration will be loaded at next launch."));
-    ImGui::Spacing();
-    const float halfWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (ImGui::Button(SunZh::Zh("Export config..."), ImVec2(halfWidth, 0.0f)))
+    if (savedAt > 0.0 && ImGui::GetTime() - savedAt < 4.0)
     {
-        std::string profileError;
-        if (ExportConfigProfile(profileError))
-        {
-            error.clear();
-            profileMessage = SunZh::Zh("Configuration exported to the selected file.");
-            savedAt = -100.0;
-        }
-        else if (!profileError.empty()) { error = profileError; profileMessage.clear(); }
-        else { error.clear(); profileMessage.clear(); }
+        const char* saved = SunZh::Zh("Saved");
+        ImFont* f = OverlayFonts::UI ? OverlayFonts::UI : ImGui::GetFont();
+        const ImVec2 sz = f->CalcTextSizeA(px(10.5f), FLT_MAX, 0.0f, saved);
+        draw->AddText(f, px(10.5f), ImVec2(actionX + restoreSize.x + actionGap + applySize.x - sz.x, actionY + px(36.0f)), OverlayTheme::Success, saved);
     }
-    ImGui::SameLine();
-    if (ImGui::Button(SunZh::Zh("Import config..."), ImVec2(halfWidth, 0.0f)))
+
+    // ── Scrollable body ──────────────────────────────────────────────────
+    const float headerH = px(68.0f);
+    ImGui::SetCursorScreenPos(ImVec2(areaMin.x, areaMin.y + headerH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(22.0f), px(0.0f)));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    ImGui::BeginChild("##simple_scroll", ImVec2(0.0f, std::max(1.0f, areaH - headerH)), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+
+    if (!error.empty())
     {
-        std::string profileError;
-        if (ImportConfigProfile(profileError))
-        {
-            error.clear();
-            profileMessage = SunZh::Zh("Configuration imported and saved.");
-            savedAt = -100.0;
-            seenRevision = NodeGraph::service().revision();
-            speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=bodyOffsetDirty=headOffsetDirty=false;
-        }
-        else if (!profileError.empty()) { error = profileError; profileMessage.clear(); }
-        else { error.clear(); profileMessage.clear(); }
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(OverlayTheme::ToVec4(OverlayTheme::Error), "%s%s", SunZh::Zh("Value update failed: "), error.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(0.0f, px(4.0f)));
     }
-    ImGui::TextDisabled("%s", SunZh::Zh("Profile includes config.ini + aim/recoil/detection/UI node settings."));
-    if (!profileMessage.empty())
-        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f), "%s", profileMessage.c_str());
+
+    const float avail = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    const float gap = px(10.0f);
+    const float colW = std::max(1.0f, (avail - gap) * 0.5f);
+
+    // Aim assist block.
+    const auto drawAim = [&]()
+    {
+        OverlayUI::BeginSectionEx("Aim", "01 / AIM", OverlayUI::Glyph::Crosshair, "##aim", false, colW);
+        bool alwaysAim = SimpleParameter(workspace, NodeGraph::NodeKind::AutoAimEnabled, "enabled", 0) != 0;
+        if (OverlayUI::CheckboxRow("Always-on aim (no Right Click needed)", &alwaysAim))
+        {
+            std::string message;
+            report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoAimEnabled), "enabled", alwaysAim ? 1.0 : 0.0, message), message);
+        }
+
+        int aimPart = 3;
+        if (SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_b_enabled", 1) == 0)
+            aimPart = static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::FilterClasses, "class_a", config.class_player)) == config.class_head ? 1 : 0;
+        else if (SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "enabled", 0) != 0 &&
+                 static_cast<int>(SimpleParameter(workspace, NodeGraph::NodeKind::PreferClass, "class_id", config.class_head)) == config.class_head)
+            aimPart = 2;
+        const char* aimParts[] = { SunZh::Zh("Body only (optional)"), SunZh::Zh("Head only"),
+            SunZh::Zh("Head preferred (v0.18.4 baseline)"), SunZh::Zh("Both classes (no preference)") };
+        if (OverlayUI::ComboRow("Aim part", &aimPart, aimParts, 4))
+        {
+            std::string message;
+            bool ok = true;
+            const int filterKind = kind(NodeGraph::NodeKind::FilterClasses);
+            const int preferKind = kind(NodeGraph::NodeKind::PreferClass);
+            if (aimPart == 0)
+            {
+                ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 0.0, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
+            }
+            else if (aimPart == 1)
+            {
+                ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_head, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 0.0, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
+            }
+            else if (aimPart == 2)
+            {
+                ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "class_id", config.class_head, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 1.0, message);
+            }
+            else
+            {
+                ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_a", config.class_player, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b", config.class_head, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, filterKind, "class_b_enabled", 1.0, message);
+                if (ok) ok = NodeEditor_SimpleSetNumber(-1, preferKind, "enabled", 0.0, message);
+            }
+            report(ok, message);
+        }
+
+        if (!speedDirty) speedDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::SpeedCurve, "max_speed", 0.03), 0.01, 0.5));
+        bool speedFinished = false;
+        const bool speedChanged = OverlayUI::SliderFloatRow("Aim speed|per-frame correction ratio", &speedDraft, 0.01f, 0.5f, "%.2f", "##value", &speedFinished);
+        if (speedChanged) speedDirty = true;
+        if (speedFinished && speedDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumberPair(-1, kind(NodeGraph::NodeKind::SpeedCurve), "min_speed", speedDraft, "max_speed", speedDraft, message);
+            report(ok, message);
+            if (ok) speedDirty = false;
+        }
+
+        int deadzone = std::clamp(config.aim_deadzone_px, 1, 50);
+        if (OverlayUI::SliderIntRow("Aim dead zone|px", &deadzone, 1, 50))
+        {
+            config.aim_deadzone_px = deadzone;
+            OverlayConfig_MarkDirty();
+        }
+        float aimSpeedX = std::clamp(config.aim_speed_x_multiplier, 0.2f, 3.0f);
+        float aimSpeedY = std::clamp(config.aim_speed_y_multiplier, 0.2f, 3.0f);
+        if (OverlayUI::DualSliderFloatRow("Left/right speed multiplier", &aimSpeedX, 0.2f, 3.0f, "%.2f",
+                "Up/down speed multiplier", &aimSpeedY, 0.2f, 3.0f, "%.2f"))
+        {
+            config.aim_speed_x_multiplier = aimSpeedX;
+            config.aim_speed_y_multiplier = aimSpeedY;
+            OverlayConfig_MarkDirty();
+        }
+
+        if (!bodyOffsetDirty) bodyOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "body_y_offset", config.body_y_offset), 0.0, 1.0));
+        if (!headOffsetDirty) headOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "head_y_offset", config.head_y_offset), 0.0, 1.0));
+        bool bodyFinished = false, headFinished = false;
+        const float prevBody = bodyOffsetDraft, prevHead = headOffsetDraft;
+        const bool offsetsChanged = OverlayUI::DualSliderFloatRow("Body offset Y", &bodyOffsetDraft, 0.0f, 1.0f, "%.2f",
+            "Head offset Y", &headOffsetDraft, 0.0f, 1.0f, "%.2f", &bodyFinished, &headFinished);
+        if (offsetsChanged)
+        {
+            if (std::abs(bodyOffsetDraft - prevBody) > 1e-6f) bodyOffsetDirty = true;
+            if (std::abs(headOffsetDraft - prevHead) > 1e-6f) headOffsetDirty = true;
+        }
+        if (bodyFinished && bodyOffsetDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", bodyOffsetDraft, message);
+            report(ok, message);
+            if (ok) bodyOffsetDirty = false;
+        }
+        if (headFinished && headOffsetDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", headOffsetDraft, message);
+            report(ok, message);
+            if (ok) headOffsetDirty = false;
+        }
+        OverlayUI::EndSection();
+    };
+
+    // Tracking / prediction block.
+    const auto drawTracking = [&]()
+    {
+        OverlayUI::BeginSectionEx("Tracking & prediction", "02 / TRACK", OverlayUI::Glyph::Target, "##tracking", false, colW);
+        if (!lookaheadDirty) lookaheadDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::PredictionTime, "lookahead", 0.01), 0.0, 0.1));
+        bool lookaheadFinished = false;
+        const bool lookaheadChanged = OverlayUI::SliderFloatRow("Prediction lookahead|seconds", &lookaheadDraft, 0.0f, 0.1f, "%.2f", "##value", &lookaheadFinished);
+        if (lookaheadChanged) lookaheadDirty = true;
+        if (lookaheadFinished && lookaheadDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::PredictionTime), "lookahead", lookaheadDraft, message);
+            report(ok, message);
+            if (ok) lookaheadDirty = false;
+        }
+
+        bool smoothing = SimpleParameter(workspace, NodeGraph::NodeKind::MotionEstimate, "kalman_enabled", 1) != 0;
+        if (OverlayUI::CheckboxRow("Kalman smoothing", &smoothing))
+        {
+            std::string message;
+            report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::MotionEstimate), "kalman_enabled", smoothing ? 1.0 : 0.0, message), message);
+        }
+        bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
+        if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
+        {
+            std::string message;
+            report(NodeEditor_SimpleSetInput(-1, kind(NodeGraph::NodeKind::TrackDetections), 1, lockTarget ? 1.0 : 0.0, message), message);
+        }
+        if (!missedDirty) missedDraft = static_cast<int>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TrackDetections, "max_missed_frames", 7), 1.0, 30.0));
+        bool missedFinished = false;
+        const bool missedChanged = OverlayUI::SliderIntRow("Max missed frames", &missedDraft, 1, 30, "%d", "##value", &missedFinished);
+        if (missedChanged) missedDirty = true;
+        if (missedFinished && missedDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TrackDetections), "max_missed_frames", missedDraft, message);
+            report(ok, message);
+            if (ok) missedDirty = false;
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawAmmo = [&]()
+    {
+        OverlayUI::BeginSectionEx("Ammo guard", "AMMO", OverlayUI::Glyph::Bolt, "##ammo_guard", false, colW);
+        bool ammoGuard = config.ammo_guard_enabled;
+        if (OverlayUI::CheckboxRow("Pause aim + recoil when the magazine is empty (screen HUD)", &ammoGuard))
+        {
+            config.ammo_guard_enabled = ammoGuard;
+            OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawDisplay = [&]()
+    {
+        OverlayUI::BeginSectionEx("Display", "UI", OverlayUI::Glyph::Monitor, "##display", false, colW);
+        int uiOpacity = std::clamp(config.overlay_opacity, 252, 255);
+        if (OverlayUI::SliderIntRow("UI opacity", &uiOpacity, 252, 255))
+        {
+            config.overlay_opacity = uiOpacity;
+            Overlay_SetOpacity(uiOpacity);
+            OverlayConfig_MarkDirty();
+        }
+        float uiScale = std::clamp(config.overlay_ui_scale, 0.85f, 1.35f);
+        if (OverlayUI::SliderFloatRow("UI scale", &uiScale, 0.85f, 1.35f, "%.2f", "##value"))
+        {
+            config.overlay_ui_scale = uiScale;
+            OverlayConfig_MarkDirty();
+        }
+        bool visibleInCapture = !config.overlay_exclude_from_capture;
+        if (OverlayUI::CheckboxRow("Show UI in screen capture / cloud desktop", &visibleInCapture))
+        {
+            config.overlay_exclude_from_capture = !visibleInCapture;
+            Overlay_ApplyCaptureExclusion();
+            OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawSafety = [&]()
+    {
+        OverlayUI::BeginSectionEx("Safety", "SAFETY", OverlayUI::Glyph::Shield, "##safety", false, colW);
+        bool foregroundOnly = config.safety_foreground_only;
+        if (OverlayUI::CheckboxRow("Only output when PUBG is the foreground game", &foregroundOnly))
+        {
+            config.safety_foreground_only = foregroundOnly;
+            OverlayConfig_MarkDirty();
+        }
+        if (OverlayUI::ButtonRow("Recover console", "Recover now (also recenter)", "##recover_console"))
+            Overlay_RecoverConsole();
+        const std::string recoveryKeys = config.joinStrings(config.button_restore_overlay, " + ");
+        const std::string recoveryLine = std::string(SunZh::Zh("Console recovery key")) + ": " + recoveryKeys;
+        OverlayUI::TextRow(recoveryLine.c_str(), OverlayTheme::Muted, 30.0f);
+        if (detectionBuffer.isPaused())
+        {
+            OverlayUI::TextRow(SunZh::Zh("Paused: aim/recoil output is off. Press F3 to resume."), OverlayTheme::Warning, 30.0f);
+            if (OverlayUI::ButtonRow("Paused", "Resume output", "##resume_output"))
+                detectionBuffer.setPaused(false);
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawRecoil = [&]()
+    {
+        OverlayUI::BeginSectionEx("Recoil", "03 / RECOIL", OverlayUI::Glyph::Recoil, "##recoil", false, colW);
+        bool recoilEnabled = SimpleParameter(workspace, NodeGraph::NodeKind::RecoilEnabled, "enabled", 0) != 0;
+        if (OverlayUI::CheckboxRow("Enable recoil compensation", &recoilEnabled))
+        {
+            std::string message;
+            report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilEnabled), "enabled", recoilEnabled ? 1.0 : 0.0, message), message);
+        }
+        if (!recoilDirty) recoilDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::RecoilStrength, "strength", 1.4), 0.0, 50.0));
+        bool recoilFinished = false;
+        const bool recoilChanged = OverlayUI::SliderFloatRow("Recoil strength", &recoilDraft, 0.0f, 50.0f, "%.1f", "##value", &recoilFinished);
+        if (recoilChanged) recoilDirty = true;
+        if (recoilFinished && recoilDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RecoilStrength), "strength", recoilDraft, message);
+            report(ok, message);
+            if (ok) recoilDirty = false;
+        }
+        float recoilHold = std::clamp(config.recoil_target_hold_sec, 0.0f, 10.0f);
+        if (OverlayUI::SliderFloatRow("Recoil hold after target loss|seconds", &recoilHold, 0.0f, 10.0f, "%.1f", "##value"))
+        {
+            config.recoil_target_hold_sec = recoilHold;
+            OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawRecognition = [&]()
+    {
+        OverlayUI::BeginSectionEx("Recognition", "04 / RECOGNITION", OverlayUI::Glyph::Scan, "##recognition", false, colW);
+        if (!confidenceDirty) confidenceDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::FilterConfidence, "threshold", 0.90), 0.05, 0.95));
+        bool confidenceFinished = false;
+        const bool confidenceChanged = OverlayUI::SliderFloatRow("Confidence threshold", &confidenceDraft, 0.05f, 0.95f, "%.2f", "##value", &confidenceFinished);
+        if (confidenceChanged) confidenceDirty = true;
+        if (confidenceFinished && confidenceDirty)
+        {
+            std::string message;
+            const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::FilterConfidence), "threshold", confidenceDraft, message);
+            report(ok, message);
+            if (ok) confidenceDirty = false;
+        }
+        bool showBoxes = SimpleParameter(workspace, NodeGraph::NodeKind::OverlayOutput, "enabled", 0) != 0;
+        if (OverlayUI::CheckboxRow("Show detection boxes on screen", &showBoxes))
+        {
+            std::string firstMessage, legacyMessage;
+            const bool modern = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", showBoxes ? 1.0 : 0.0, firstMessage);
+            const bool legacy = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RenderOverlay), "enabled", showBoxes ? 1.0 : 0.0, legacyMessage);
+            report(modern || legacy, modern ? legacyMessage : firstMessage);
+        }
+        bool weaponAuto = config.weapon_auto_recognize;
+        if (OverlayUI::CheckboxRow("Auto-recognize weapon from HUD icon", &weaponAuto))
+        {
+            config.weapon_auto_recognize = weaponAuto;
+            OverlayConfig_MarkDirty();
+        }
+        int confidencePct = static_cast<int>(std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f));
+        if (OverlayUI::SliderIntRow("Weapon recognition confidence|%", &confidencePct, 50, 100))
+        {
+            config.weapon_confidence_threshold = static_cast<float>(confidencePct) / 100.0f;
+            OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawWeapon = [&]()
+    {
+        const int detectedClass = g_weapon_class_detected.load();
+        const int detectedPct = g_weapon_confidence_pct.load();
+        std::string hudMeta;
+        bool hudWarn = false;
+        if (detectedClass >= 0 && detectedClass < 4)
+        {
+            const char* classNames[] = { SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other") };
+            hudMeta = std::string(classNames[detectedClass]) + "  " + std::to_string(detectedPct) + "%";
+            hudWarn = detectedPct < std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f);
+        }
+        else hudMeta = SunZh::Zh("HUD weapon read: not recognized");
+        OverlayUI::BeginSectionEx("Weapon & scope", hudMeta.c_str(), OverlayUI::Glyph::Scope, "##weapon_scope", hudWarn, colW);
+        int weaponProfile = std::clamp(config.weapon_profile, 0, 4);
+        const char* weaponProfiles[] = { SunZh::Zh("Auto"), SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other") };
+        if (OverlayUI::ComboRow("Weapon profile", &weaponProfile, weaponProfiles, 5))
+        {
+            config.weapon_profile = weaponProfile;
+            OverlayConfig_MarkDirty();
+        }
+        int scopeIndex = std::clamp(config.scope_profile, 1, 6) - 1;
+        const char* scopeItems[] = { SunZh::Zh("1x (red dot/holo)"), "2x", "3x", "4x", "6x", "8x" };
+        if (OverlayUI::ComboRow("Scope profile (match the scope in use)", &scopeIndex, scopeItems, 6))
+        {
+            config.scope_profile = scopeIndex + 1;
+            OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawMagnification = [&]()
+    {
+        OverlayUI::BeginSectionEx("Magnification & weapon multipliers", "MAGNIFICATION", OverlayUI::Glyph::Layers, "##magnification", false, colW);
+        float s2 = std::clamp(config.scope_recoil_2x, 0.0f, 10.0f), s3 = std::clamp(config.scope_recoil_3x, 0.0f, 10.0f);
+        if (OverlayUI::DualSliderFloatRow("2x scope recoil multiplier", &s2, 0.0f, 10.0f, "%.2f", "3x scope recoil multiplier", &s3, 0.0f, 10.0f, "%.2f"))
+        {
+            config.scope_recoil_2x = s2; config.scope_recoil_3x = s3; OverlayConfig_MarkDirty();
+        }
+        float s4 = std::clamp(config.scope_recoil_4x, 0.0f, 10.0f), s6 = std::clamp(config.scope_recoil_6x, 0.0f, 10.0f);
+        if (OverlayUI::DualSliderFloatRow("4x scope recoil multiplier", &s4, 0.0f, 10.0f, "%.2f", "6x scope recoil multiplier", &s6, 0.0f, 10.0f, "%.2f"))
+        {
+            config.scope_recoil_4x = s4; config.scope_recoil_6x = s6; OverlayConfig_MarkDirty();
+        }
+        float s8 = std::clamp(config.scope_recoil_8x, 0.0f, 10.0f);
+        if (OverlayUI::SliderFloatRow("8x scope recoil multiplier", &s8, 0.0f, 10.0f, "%.2f", "##value"))
+        {
+            config.scope_recoil_8x = s8; OverlayConfig_MarkDirty();
+        }
+        float dmrRecoil = std::clamp(config.weapon_recoil_dmr, 0.0f, 5.0f), boltRecoil = std::clamp(config.weapon_recoil_bolt, 0.0f, 5.0f);
+        if (OverlayUI::DualSliderFloatRow("DMR recoil multiplier", &dmrRecoil, 0.0f, 5.0f, "%.2f", "Bolt-action recoil multiplier", &boltRecoil, 0.0f, 5.0f, "%.2f"))
+        {
+            config.weapon_recoil_dmr = dmrRecoil; config.weapon_recoil_bolt = boltRecoil; OverlayConfig_MarkDirty();
+        }
+        float dmrAim = std::clamp(config.aim_speed_dmr_multiplier, 0.2f, 3.0f), boltAim = std::clamp(config.aim_speed_bolt_multiplier, 0.2f, 3.0f);
+        if (OverlayUI::DualSliderFloatRow("DMR aim speed multiplier", &dmrAim, 0.2f, 3.0f, "%.2f", "Bolt-action aim speed multiplier", &boltAim, 0.2f, 3.0f, "%.2f"))
+        {
+            config.aim_speed_dmr_multiplier = dmrAim; config.aim_speed_bolt_multiplier = boltAim; OverlayConfig_MarkDirty();
+        }
+        OverlayUI::EndSection();
+    };
+
+    const auto drawAutoShoot = [&]()
+    {
+        OverlayUI::BeginSectionEx("Auto shoot & trigger buttons", "TRIGGER", OverlayUI::Glyph::Trigger, "##auto_shoot", false, colW);
+        bool autoShoot = SimpleParameter(workspace, NodeGraph::NodeKind::AutoShootEnabled, "enabled", 0) != 0;
+        if (OverlayUI::CheckboxRow("Enable auto shoot", &autoShoot))
+        {
+            std::string message;
+            report(NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::AutoShootEnabled), "enabled", autoShoot ? 1.0 : 0.0, message), message);
+        }
+        if (!key_names.empty() && key_names.size() == key_names_cstrs.size())
+        {
+            std::vector<const char*> keyNamesZh;
+            keyNamesZh.reserve(key_names.size());
+            for (const auto& keyName : key_names) keyNamesZh.push_back(SunZh::Zh(keyName.c_str()));
+            const int noneKey = static_cast<int>(std::find(key_names.begin(), key_names.end(), std::string("None")) - key_names.begin());
+            const auto bindingIndex = [noneKey](const std::vector<std::string>& bindings)
+            {
+                for (const auto& binding : bindings)
+                {
+                    const auto found = std::find(key_names.begin(), key_names.end(), binding);
+                    if (found != key_names.end() && *found != "None") return static_cast<int>(found - key_names.begin());
+                }
+                return noneKey < static_cast<int>(key_names.size()) ? noneKey : 0;
+            };
+            int aimKey = bindingIndex(config.button_targeting);
+            if (OverlayUI::ComboRow("Aim trigger button", &aimKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
+            {
+                config.button_targeting = { key_names[aimKey] };
+                OverlayConfig_MarkDirty();
+            }
+            int zoomKey = bindingIndex(config.button_zoom);
+            if (OverlayUI::ComboRow("Recoil trigger - zoom/ADS button", &zoomKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
+            {
+                config.button_zoom = { key_names[zoomKey] };
+                OverlayConfig_MarkDirty();
+            }
+            int shootKey = bindingIndex(config.button_shoot);
+            if (OverlayUI::ComboRow("Recoil trigger - fire button", &shootKey, keyNamesZh.data(), static_cast<int>(keyNamesZh.size())))
+            {
+                config.button_shoot = { key_names[shootKey] };
+                OverlayConfig_MarkDirty();
+            }
+        }
+        OverlayUI::EndSection();
+    };
+
+    ImGui::BeginGroup();
+    drawAim();
+    drawTracking();
+    drawAmmo();
+    drawDisplay();
+    drawSafety();
+    ImGui::EndGroup();
+    ImGui::SameLine(0.0f, gap);
+    ImGui::BeginGroup();
+    drawRecoil();
+    drawRecognition();
+    drawWeapon();
+    drawMagnification();
+    drawAutoShoot();
+    ImGui::EndGroup();
+
+    ImGui::EndChild();
 }
