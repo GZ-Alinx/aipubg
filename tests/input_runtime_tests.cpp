@@ -174,6 +174,7 @@ void resetFixture()
     config.ammo_guard_enabled = false;
     config.safety_foreground_only = false;
     config.aim_deadzone_px = 0;
+    config.recoil_target_hold_sec = 3.0f;
     config.detection_resolution = 320;
     config.fovX = 90;
     config.fovY = 90;
