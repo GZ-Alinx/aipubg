@@ -42,6 +42,23 @@ public:
     float minSpeedMultiplier;
     float maxSpeedMultiplier;
     int aim_deadzone_px; // 1-50, stop tiny mouse moves near the aim point
+    float aim_speed_x_multiplier; // horizontal aim speed multiplier, 1.0 = base
+    float aim_speed_y_multiplier; // vertical aim speed multiplier, 1.0 = base
+    float aim_speed_dmr_multiplier; // extra speed for DMR (连狙)
+    float aim_speed_bolt_multiplier; // extra speed for bolt-action (栓狙)
+
+    // Weapon/scope profile. Weapon classes: 0 auto rifle/SMG/LMG, 1 DMR, 2 bolt, 3 other.
+    bool weapon_auto_recognize;
+    float weapon_confidence_threshold; // HUD icon similarity needed to switch profile
+    int weapon_profile; // 0 auto, 1 auto rifle, 2 DMR, 3 bolt, 4 other
+    int scope_profile; // 1=1x, 2=2x, 3=3x, 4=4x, 5=6x, 6=8x
+    float scope_recoil_2x;
+    float scope_recoil_3x;
+    float scope_recoil_4x;
+    float scope_recoil_6x;
+    float scope_recoil_8x;
+    float weapon_recoil_dmr;
+    float weapon_recoil_bolt;
 
     float predictionInterval;
     int prediction_futurePositions;

@@ -163,3 +163,11 @@ User reported v0.18.4 worked, while v0.18.5 made aim worse and recoil ineffectiv
 - Added safety checkbox "Only output when PUBG is the foreground game" (config safety_foreground_only, default ON). The mouse loop allows output only when the foreground window class is UnrealWindow or the foreground executable name contains tslgame/pubg. This guard is checked every 100ms; blocked frames clear queued aim and suppress aim, auto-shoot and recoil. Tests disable it in resetFixture; new test verifies blocking.
 - Console parameters exposed: UI scale (0.85-1.35, config overlay_ui_scale already existed) and recoil target-loss hold seconds (0-10, default 3.0, config recoil_target_hold_sec) in Basic Settings.
 - New tests: foreground safety blocks output; aim deadzone 50px blocks a close target then resumes at 0px. Screenshot workflow now verifies F10 recovery and F9 emergency pause screenshots.
+
+
+## v0.18.19 weapon recognition and aim controls
+- Added HUD weapon-slot recognition (weapon_auto_recognize, default on) using the public weapon HUD exemplar bank converted to models/weapon_hud_bank.bin; active slot from highlight scores; switch accepted only at similarity >= weapon_confidence_threshold (default 0.90) and margin >= 0.08, otherwise the previous profile is kept. Class map: auto rifle/SMG/LMG, DMR, bolt, other.
+- Added manual scope profile (1x..8x), per-scope recoil multipliers (2x1.69, 3x2.46, 4x3.27, 6x4.9, 8x6.5, from public data and adjustable), per-class DMR/bolt recoil multipliers, per-class DMR/bolt aim speed multipliers, and separate horizontal/vertical aim speed multipliers. All default to 1.0 except the public scope priors. Scope auto-recognition is intentionally NOT claimed: real HUD has no scope text and reticle templates were not reliable enough. See docs/weapon_scope_recognition.md.
+- Added Body/Head aim-point Y offset sliders updating TargetAnchor node params. Aim part selector and deadzone already existed.
+- New config defaults and schema fields; sensitivity/scale clamping; UI 'Weapon & scope' section and HUD recognition status text.
+- Tests: config defaults isolated in resetFixture; existing 7 suites plus earlier safety/deadzone tests must pass.

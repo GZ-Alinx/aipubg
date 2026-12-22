@@ -6,6 +6,8 @@
 #include <winsock2.h>
 #include <Windows.h>
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,8 @@
 
 extern Config config;
 extern DetectionBuffer detectionBuffer;
+extern std::atomic<int> g_weapon_class_detected;
+extern std::atomic<int> g_weapon_confidence_pct;
 extern std::vector<std::string> key_names;
 extern std::vector<const char*> key_names_cstrs;
 void Overlay_SetOpacity(int opacity255);
@@ -72,7 +76,9 @@ void draw_simple_settings()
     static std::string error;
     static double savedAt = -100.0;
     static bool speedDirty=false,missedDirty=false,lookaheadDirty=false,recoilDirty=false,confidenceDirty=false;
+    static bool bodyOffsetDirty=false,headOffsetDirty=false;
     static float speedDraft=0.02f,lookaheadDraft=0.02f,recoilDraft=1.0f,confidenceDraft=0.90f;
+    static float bodyOffsetDraft=0.15f,headOffsetDraft=0.05f;
     static int missedDraft=2;
     static auto seenRevision = NodeGraph::service().revision();
     if (NodeGraph::service().revision() != seenRevision)
@@ -82,6 +88,7 @@ void draw_simple_settings()
         // overwriting the freshly loaded values.
         seenRevision = NodeGraph::service().revision();
         speedDirty=missedDirty=lookaheadDirty=recoilDirty=confidenceDirty=false;
+        bodyOffsetDirty=headOffsetDirty=false;
         savedAt = -100.0;
     }
 
@@ -173,6 +180,41 @@ void draw_simple_settings()
         config.aim_deadzone_px = deadzone;
         OverlayConfig_MarkDirty();
     }
+    float aimSpeedX = std::clamp(config.aim_speed_x_multiplier, 0.2f, 3.0f);
+    if (OverlayUI::SliderFloatRow("Aim speed left/right multiplier", &aimSpeedX, 0.2f, 3.0f, "%.2f", "##value"))
+    {
+        config.aim_speed_x_multiplier = aimSpeedX;
+        OverlayConfig_MarkDirty();
+    }
+    float aimSpeedY = std::clamp(config.aim_speed_y_multiplier, 0.2f, 3.0f);
+    if (OverlayUI::SliderFloatRow("Aim speed up/down multiplier", &aimSpeedY, 0.2f, 3.0f, "%.2f", "##value"))
+    {
+        config.aim_speed_y_multiplier = aimSpeedY;
+        OverlayConfig_MarkDirty();
+    }
+
+    if (!bodyOffsetDirty) bodyOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "body_y_offset", config.body_y_offset), 0.0, 1.0));
+    bool bodyOffsetFinished = false;
+    const bool bodyOffsetChanged = OverlayUI::SliderFloatRow("Body aim-point Y offset", &bodyOffsetDraft, 0.0f, 1.0f, "%.2f", "##value", &bodyOffsetFinished);
+    if (bodyOffsetChanged) bodyOffsetDirty = true;
+    if (bodyOffsetFinished && bodyOffsetDirty)
+    {
+        std::string message;
+        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "body_y_offset", bodyOffsetDraft, message);
+        report(ok, message);
+        if (ok) bodyOffsetDirty = false;
+    }
+    if (!headOffsetDirty) headOffsetDraft = static_cast<float>(std::clamp(SimpleParameter(workspace, NodeGraph::NodeKind::TargetAnchor, "head_y_offset", config.head_y_offset), 0.0, 1.0));
+    bool headOffsetFinished = false;
+    const bool headOffsetChanged = OverlayUI::SliderFloatRow("Head aim-point Y offset", &headOffsetDraft, 0.0f, 1.0f, "%.2f", "##value", &headOffsetFinished);
+    if (headOffsetChanged) headOffsetDirty = true;
+    if (headOffsetFinished && headOffsetDirty)
+    {
+        std::string message;
+        const bool ok = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::TargetAnchor), "head_y_offset", headOffsetDraft, message);
+        report(ok, message);
+        if (ok) headOffsetDirty = false;
+    }
 
     bool lockTarget = SimpleInputBool(workspace, NodeGraph::NodeKind::TrackDetections, 1, true);
     if (OverlayUI::CheckboxRow("Lock current target", &lockTarget))
@@ -257,6 +299,97 @@ void draw_simple_settings()
         const bool modern = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::OverlayOutput), "enabled", showBoxes ? 1.0 : 0.0, firstMessage);
         const bool legacy = NodeEditor_SimpleSetNumber(-1, kind(NodeGraph::NodeKind::RenderOverlay), "enabled", showBoxes ? 1.0 : 0.0, legacyMessage);
         report(modern || legacy, modern ? legacyMessage : firstMessage);
+    }
+
+    SimpleSection("Weapon & scope");
+    bool weaponAuto = config.weapon_auto_recognize;
+    if (OverlayUI::CheckboxRow("Auto-recognize weapon from HUD icon", &weaponAuto))
+    {
+        config.weapon_auto_recognize = weaponAuto;
+        OverlayConfig_MarkDirty();
+    }
+    int weaponProfile = std::clamp(config.weapon_profile, 0, 4);
+    const char* weaponProfiles[] = {SunZh::Zh("Auto"), SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other")};
+    if (OverlayUI::ComboRow("Weapon profile", &weaponProfile, weaponProfiles, 5))
+    {
+        config.weapon_profile = weaponProfile;
+        OverlayConfig_MarkDirty();
+    }
+    int scopeIndex = std::clamp(config.scope_profile, 1, 6) - 1;
+    const char* scopeItems[] = {SunZh::Zh("1x (red dot/holo)"), "2x", "3x", "4x", "6x", "8x"};
+    if (OverlayUI::ComboRow("Scope profile (match the scope in use)", &scopeIndex, scopeItems, 6))
+    {
+        config.scope_profile = scopeIndex + 1;
+        OverlayConfig_MarkDirty();
+    }
+    int confidencePct = static_cast<int>(std::lround(std::clamp(config.weapon_confidence_threshold, 0.5f, 1.0f) * 100.0f));
+    if (OverlayUI::SliderIntRow("Weapon recognition confidence (%)", &confidencePct, 50, 100))
+    {
+        config.weapon_confidence_threshold = static_cast<float>(confidencePct) / 100.0f;
+        OverlayConfig_MarkDirty();
+    }
+    const int detectedClass = g_weapon_class_detected.load();
+    const int detectedPct = g_weapon_confidence_pct.load();
+    if (detectedClass >= 0 && detectedClass < 4)
+    {
+        const char* classNames[] = {SunZh::Zh("Auto rifle"), SunZh::Zh("DMR"), SunZh::Zh("Bolt-action"), SunZh::Zh("Other")};
+        ImGui::TextDisabled("%s: %s  %d%%", SunZh::Zh("HUD weapon read"), classNames[detectedClass], detectedPct);
+    }
+    else
+        ImGui::TextDisabled("%s", SunZh::Zh("HUD weapon read: not recognized"));
+    float scope2x = std::clamp(config.scope_recoil_2x, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("2x scope recoil multiplier", &scope2x, 0.0f, 10.0f, "%.2f", "##value"))
+    {
+        config.scope_recoil_2x = scope2x;
+        OverlayConfig_MarkDirty();
+    }
+    float scope3x = std::clamp(config.scope_recoil_3x, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("3x scope recoil multiplier", &scope3x, 0.0f, 10.0f, "%.2f", "##value"))
+    {
+        config.scope_recoil_3x = scope3x;
+        OverlayConfig_MarkDirty();
+    }
+    float scope4x = std::clamp(config.scope_recoil_4x, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("4x scope recoil multiplier", &scope4x, 0.0f, 10.0f, "%.2f", "##value"))
+    {
+        config.scope_recoil_4x = scope4x;
+        OverlayConfig_MarkDirty();
+    }
+    float scope6x = std::clamp(config.scope_recoil_6x, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("6x scope recoil multiplier", &scope6x, 0.0f, 10.0f, "%.2f", "##value"))
+    {
+        config.scope_recoil_6x = scope6x;
+        OverlayConfig_MarkDirty();
+    }
+    float scope8x = std::clamp(config.scope_recoil_8x, 0.0f, 10.0f);
+    if (OverlayUI::SliderFloatRow("8x scope recoil multiplier", &scope8x, 0.0f, 10.0f, "%.2f", "##value"))
+    {
+        config.scope_recoil_8x = scope8x;
+        OverlayConfig_MarkDirty();
+    }
+    float dmrRecoil = std::clamp(config.weapon_recoil_dmr, 0.0f, 5.0f);
+    if (OverlayUI::SliderFloatRow("DMR recoil multiplier", &dmrRecoil, 0.0f, 5.0f, "%.2f", "##value"))
+    {
+        config.weapon_recoil_dmr = dmrRecoil;
+        OverlayConfig_MarkDirty();
+    }
+    float boltRecoil = std::clamp(config.weapon_recoil_bolt, 0.0f, 5.0f);
+    if (OverlayUI::SliderFloatRow("Bolt-action recoil multiplier", &boltRecoil, 0.0f, 5.0f, "%.2f", "##value"))
+    {
+        config.weapon_recoil_bolt = boltRecoil;
+        OverlayConfig_MarkDirty();
+    }
+    float dmrAim = std::clamp(config.aim_speed_dmr_multiplier, 0.2f, 3.0f);
+    if (OverlayUI::SliderFloatRow("DMR aim speed multiplier", &dmrAim, 0.2f, 3.0f, "%.2f", "##value"))
+    {
+        config.aim_speed_dmr_multiplier = dmrAim;
+        OverlayConfig_MarkDirty();
+    }
+    float boltAim = std::clamp(config.aim_speed_bolt_multiplier, 0.2f, 3.0f);
+    if (OverlayUI::SliderFloatRow("Bolt-action aim speed multiplier", &boltAim, 0.2f, 3.0f, "%.2f", "##value"))
+    {
+        config.aim_speed_bolt_multiplier = boltAim;
+        OverlayConfig_MarkDirty();
     }
 
     SimpleSection("Ammo guard");

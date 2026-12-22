@@ -25,3 +25,10 @@
 - OpenCV 4.13.0 prebuilt Windows files
 
 See the respective package license files inside the release zip (`packages/*/LICENSE*` etc.) and OpenCV's bundled license directory.
+
+
+## Weapon HUD recognition exemplar bank
+
+- Source: <https://github.com/Ryanshuai/pubg_derecoil> (`data/templates/weapon_hud_bank.npz`, `detector/weapon_hud_detector.py`, `detector/highlight_detector.py`, `calibration/build_weapon_hud_bank.py`)
+- The repository does not declare a license; the converted `models/weapon_hud_bank.bin` is included for personal, non-commercial research/testing, with attribution.
+- Class grouping (automatic rifle / DMR / bolt / other) is local to this fork.

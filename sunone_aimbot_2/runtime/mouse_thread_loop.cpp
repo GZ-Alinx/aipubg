@@ -8,6 +8,9 @@
 #include <cmath>
 #include <cwchar>
 #include <cwctype>
+#include <cstring>
+#include <fstream>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <limits>
@@ -260,7 +263,307 @@ bool IsPubgForegroundWindow()
     }
     return false;
 }
+
+// --- Weapon HUD recognition -------------------------------------------------
+// The HUD draws the two weapon slots at fixed right-anchored positions (the
+// reference 3440x1440 layout is 206x53 at x=2808, y=1262/1345). The exemplar
+// bank is a compact projection of real PUBG HUD icon captures; see
+// docs/weapon_scope_recognition.md. Recognition is only accepted at high
+// confidence; otherwise the previous weapon profile is kept.
+struct WeaponHudRecognition
+{
+    bool valid = false;
+    std::string code;
+    int classId = -1; // 0 auto rifle/SMG/LMG, 1 DMR, 2 bolt-action, 3 other
+    float similarity = 0.0f;
+    float margin = 0.0f;
+};
+
+float PercentileValue(std::vector<float> values, double percentile)
+{
+    if (values.empty()) return 0.0f;
+    std::sort(values.begin(), values.end());
+    const double position = (static_cast<double>(values.size()) - 1.0) * percentile;
+    const size_t lo = static_cast<size_t>(std::floor(position));
+    const size_t hi = std::min(values.size() - 1, lo + 1);
+    const float fraction = static_cast<float>(position - static_cast<double>(lo));
+    return values[lo] + (values[hi] - values[lo]) * fraction;
 }
+
+float HighlightScore(const cv::Mat& bgr)
+{
+    if (bgr.empty() || bgr.type() != CV_8UC3) return 0.0f;
+    cv::Mat f, bg, diff;
+    bgr.convertTo(f, CV_32FC3);
+    cv::GaussianBlur(f, bg, cv::Size(31, 31), 10.0);
+    cv::subtract(f, bg, diff);
+    diff *= 2.0f;
+    for (int y = 0; y < diff.rows; ++y)
+    {
+        float* row = diff.ptr<float>(y);
+        for (int k = 0; k < diff.cols * 3; ++k)
+            row[k] = std::clamp(row[k], 0.0f, 255.0f);
+    }
+    cv::Mat sig8, gray, grayF;
+    diff.convertTo(sig8, CV_8UC3);
+    cv::cvtColor(sig8, gray, cv::COLOR_BGR2GRAY);
+    gray.convertTo(grayF, CV_32FC1);
+    std::vector<float> dewhite(grayF.begin<float>(), grayF.end<float>());
+    std::vector<float> redGreen;
+    redGreen.reserve(bgr.rows * bgr.cols);
+    for (int y = 0; y < bgr.rows; ++y)
+    {
+        const cv::Vec3b* row = bgr.ptr<cv::Vec3b>(y);
+        for (int x = 0; x < bgr.cols; ++x)
+            redGreen.push_back(static_cast<float>(row[x][2]) - static_cast<float>(row[x][1]));
+    }
+    return std::max(PercentileValue(std::move(dewhite), 0.95),
+        PercentileValue(std::move(redGreen), 0.90));
+}
+
+bool WeaponHudDrawn(const cv::Mat& bgr)
+{
+    if (bgr.empty()) return false;
+    cv::Mat gray, lap;
+    if (bgr.channels() == 3) cv::cvtColor(bgr, gray, cv::COLOR_BGR2GRAY);
+    else gray = bgr;
+    cv::Laplacian(gray, lap, CV_32F);
+    cv::Scalar mean, stddev;
+    cv::meanStdDev(lap, mean, stddev);
+    return stddev[0] * stddev[0] >= 12.0;
+}
+
+bool WeaponHudFeature(const cv::Mat& bgr, std::vector<float>& out)
+{
+    out.clear();
+    if (bgr.empty() || bgr.type() != CV_8UC3) return false;
+    cv::Mat f, bg, diff;
+    bgr.convertTo(f, CV_32FC3);
+    cv::GaussianBlur(f, bg, cv::Size(31, 31), 10.0);
+    cv::subtract(f, bg, diff);
+    diff *= 2.0f;
+    for (int y = 0; y < diff.rows; ++y)
+    {
+        float* row = diff.ptr<float>(y);
+        for (int k = 0; k < diff.cols * 3; ++k)
+            row[k] = std::clamp(row[k], 0.0f, 255.0f);
+    }
+    cv::Mat sig8, gray, grayF;
+    diff.convertTo(sig8, CV_8UC3);
+    cv::cvtColor(sig8, gray, cv::COLOR_BGR2GRAY);
+    gray.convertTo(grayF, CV_32FC1);
+    std::vector<float> values(grayF.begin<float>(), grayF.end<float>());
+    const float p99 = PercentileValue(values, 0.99);
+    if (p99 < 1e-3f) return false;
+    out.resize(values.size());
+    for (size_t i = 0; i < values.size(); ++i) out[i] = values[i] / p99;
+    return true;
+}
+
+class WeaponHudBank
+{
+public:
+    static WeaponHudBank& Instance()
+    {
+        static WeaponHudBank bank;
+        return bank;
+    }
+
+    bool EnsureLoaded()
+    {
+        if (attempted_) return loaded_;
+        attempted_ = true;
+        loaded_ = Load("models/weapon_hud_bank.bin") || Load("weapon_hud_bank.bin");
+        if (!loaded_)
+            std::cerr << "[WeaponHUD] models/weapon_hud_bank.bin not found; "
+                         "automatic weapon recognition stays disabled." << std::endl;
+        return loaded_;
+    }
+
+    bool Recognize(const cv::Mat& bgr, WeaponHudRecognition& result) const
+    {
+        result = WeaponHudRecognition{};
+        if (!loaded_ || bgr.empty() || bgr.type() != CV_8UC3) return false;
+        if (bgr.cols != 206 || bgr.rows != 53) return false;
+        if (!WeaponHudDrawn(bgr)) return false;
+        std::vector<float> f;
+        if (!WeaponHudFeature(bgr, f) || static_cast<int>(f.size()) != featureDim_) return false;
+
+        std::vector<float> q(static_cast<size_t>(dims_), 0.0f);
+        double normSq = 0.0;
+        for (int d = 0; d < dims_; ++d)
+        {
+            const float* row = &basis_[static_cast<size_t>(d) * featureDim_];
+            double sum = 0.0;
+            for (int k = 0; k < featureDim_; ++k)
+                sum += static_cast<double>(f[k] - mean_[k]) * row[k];
+            q[static_cast<size_t>(d)] = static_cast<float>(sum);
+            normSq += sum * sum;
+        }
+        if (normSq < 1e-12) return false;
+        const float norm = static_cast<float>(std::sqrt(normSq));
+        for (float& v : q) v /= norm;
+
+        std::vector<float> best(static_cast<size_t>(codeCount_), -1.0f);
+        for (size_t i = 0; i < labels_.size(); ++i)
+        {
+            const float* row = &proj_[i * static_cast<size_t>(dims_)];
+            double sum = 0.0;
+            for (int d = 0; d < dims_; ++d) sum += static_cast<double>(row[d]) * q[d];
+            const int code = labels_[i];
+            if (code >= 0 && code < codeCount_)
+                best[static_cast<size_t>(code)] = std::max(best[static_cast<size_t>(code)], static_cast<float>(sum));
+        }
+        int bestIndex = -1;
+        float bestScore = -2.0f, secondScore = -2.0f;
+        for (int i = 0; i < codeCount_; ++i)
+        {
+            if (best[i] > bestScore) { secondScore = bestScore; bestScore = best[i]; bestIndex = i; }
+            else if (best[i] > secondScore) secondScore = best[i];
+        }
+        if (bestIndex < 0) return false;
+        result.valid = true;
+        result.code = codes_[static_cast<size_t>(bestIndex)];
+        result.classId = codeClass_[static_cast<size_t>(bestIndex)];
+        result.similarity = bestScore;
+        result.margin = bestScore - secondScore;
+        return true;
+    }
+
+private:
+    bool Load(const char* path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) return false;
+        char magic[8] = {};
+        file.read(magic, 8);
+        if (!file || std::memcmp(magic, "WHBANK1\0", 8) != 0) return false;
+        std::uint32_t version = 0, dims = 0, featureDim = 0, codeCount = 0, sampleCount = 0;
+        file.read(reinterpret_cast<char*>(&version), 4);
+        file.read(reinterpret_cast<char*>(&dims), 4);
+        file.read(reinterpret_cast<char*>(&featureDim), 4);
+        file.read(reinterpret_cast<char*>(&codeCount), 4);
+        file.read(reinterpret_cast<char*>(&sampleCount), 4);
+        if (!file || version != 1 || dims == 0 || dims > 512 || featureDim == 0 || featureDim > 500000 ||
+            codeCount == 0 || codeCount > 512 || sampleCount == 0 || sampleCount > 20000)
+            return false;
+        std::vector<std::string> codes;
+        for (std::uint32_t i = 0; i < codeCount; ++i)
+        {
+            std::uint16_t length = 0;
+            file.read(reinterpret_cast<char*>(&length), sizeof(length));
+            if (!file || length == 0 || length > 64) return false;
+            std::string code(length, '\0');
+            file.read(code.data(), length);
+            if (!file) return false;
+            codes.push_back(std::move(code));
+        }
+        std::vector<unsigned char> classes(codeCount);
+        file.read(reinterpret_cast<char*>(classes.data()), static_cast<std::streamsize>(classes.size()));
+        if (!file) return false;
+        std::vector<float> mean(featureDim), basis(static_cast<size_t>(dims) * featureDim), proj(static_cast<size_t>(sampleCount) * dims);
+        std::vector<std::uint16_t> labels(sampleCount);
+        file.read(reinterpret_cast<char*>(mean.data()), static_cast<std::streamsize>(mean.size() * sizeof(float)));
+        file.read(reinterpret_cast<char*>(basis.data()), static_cast<std::streamsize>(basis.size() * sizeof(float)));
+        file.read(reinterpret_cast<char*>(proj.data()), static_cast<std::streamsize>(proj.size() * sizeof(float)));
+        file.read(reinterpret_cast<char*>(labels.data()), static_cast<std::streamsize>(labels.size() * sizeof(std::uint16_t)));
+        if (!file) return false;
+        for (std::uint16_t label : labels) if (label >= codeCount) return false;
+        dims_ = static_cast<int>(dims); featureDim_ = static_cast<int>(featureDim); codeCount_ = static_cast<int>(codeCount);
+        codes_ = std::move(codes); codeClass_ = std::move(classes); mean_ = std::move(mean);
+        basis_ = std::move(basis); proj_ = std::move(proj); labels_ = std::move(labels);
+        return true;
+    }
+
+    bool attempted_ = false;
+    bool loaded_ = false;
+    int dims_ = 0, featureDim_ = 0, codeCount_ = 0;
+    std::vector<std::string> codes_;
+    std::vector<unsigned char> codeClass_;
+    std::vector<float> mean_, basis_, proj_;
+    std::vector<std::uint16_t> labels_;
+};
+
+bool CaptureWeaponHudPair(cv::Mat& top, cv::Mat& bottom)
+{
+    const int sw = ::GetSystemMetrics(SM_CXSCREEN);
+    const int sh = ::GetSystemMetrics(SM_CYSCREEN);
+    if (sw < 640 || sh < 480) return false;
+    const double scale = static_cast<double>(sh) / 1440.0;
+    const int slotW = std::max(20, static_cast<int>(std::lround(206.0 * scale)));
+    const int slotH = std::max(8, static_cast<int>(std::lround(53.0 * scale)));
+    const int x = sw - static_cast<int>(std::lround((426.0 + 206.0) * scale));
+    const int topY = static_cast<int>(std::lround(1262.0 * scale));
+    const int bottomY = static_cast<int>(std::lround(1345.0 * scale));
+    const int unionH = bottomY + slotH - topY;
+    if (x < 0 || topY < 0 || x + slotW > sw || topY + unionH > sh || unionH <= 0) return false;
+
+    HDC screen = ::GetDC(nullptr);
+    if (!screen) return false;
+    HDC memory = ::CreateCompatibleDC(screen);
+    HBITMAP bitmap = memory ? ::CreateCompatibleBitmap(screen, slotW, unionH) : nullptr;
+    if (!memory || !bitmap)
+    {
+        if (bitmap) ::DeleteObject(bitmap);
+        if (memory) ::DeleteDC(memory);
+        ::ReleaseDC(nullptr, screen);
+        return false;
+    }
+    HGDIOBJ old = ::SelectObject(memory, bitmap);
+    const BOOL blt = old ? ::BitBlt(memory, 0, 0, slotW, unionH, screen, x, topY, SRCCOPY | CAPTUREBLT) : FALSE;
+    if (old) ::SelectObject(memory, old);
+    bool success = false;
+    if (blt)
+    {
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = slotW;
+        info.bmiHeader.biHeight = -unionH;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        cv::Mat bgra(unionH, slotW, CV_8UC4);
+        if (::GetDIBits(memory, bitmap, 0, unionH, bgra.data, &info, DIB_RGB_COLORS) == unionH)
+        {
+            cv::Mat bgr;
+            cv::cvtColor(bgra, bgr, cv::COLOR_BGRA2BGR);
+            cv::Mat topCrop = bgr(cv::Rect(0, 0, slotW, slotH)).clone();
+            cv::Mat bottomCrop = bgr(cv::Rect(0, bottomY - topY, slotW, slotH)).clone();
+            const int interpolation = (slotW >= 206) ? cv::INTER_AREA : cv::INTER_LINEAR;
+            cv::resize(topCrop, top, cv::Size(206, 53), 0, 0, interpolation);
+            cv::resize(bottomCrop, bottom, cv::Size(206, 53), 0, 0, interpolation);
+            success = true;
+        }
+    }
+    ::DeleteObject(bitmap);
+    ::DeleteDC(memory);
+    ::ReleaseDC(nullptr, screen);
+    return success;
+}
+
+NodeGraph::Movement ScaleMovementAxes(const NodeGraph::Movement& input, double scaleX, double scaleY)
+{
+    if (std::abs(scaleX - 1.0) < 1e-6 && std::abs(scaleY - 1.0) < 1e-6) return input;
+    NodeGraph::Movement out = input;
+    out.steps.clear();
+    out.steps.reserve(input.steps.size());
+    for (const auto& step : input.steps)
+    {
+        out.steps.push_back({static_cast<int>(std::lround(std::clamp(step.dx * scaleX, -32767.0, 32767.0))),
+            static_cast<int>(std::lround(std::clamp(step.dy * scaleY, -32767.0, 32767.0)))});
+    }
+    if (out.hasPreciseCounts)
+    {
+        out.preciseCounts.x *= scaleX;
+        out.preciseCounts.y *= scaleY;
+    }
+    return out;
+}
+
+}
+
+std::atomic<int> g_weapon_class_detected{-1};
+std::atomic<int> g_weapon_confidence_pct{0};
 
 void createInputDevices();
 void assignInputDevices();
@@ -298,6 +601,9 @@ void mouseThreadFunction(MouseThread& mouseThread)
     std::chrono::steady_clock::time_point lastForegroundCheck{};
     bool safetyForegroundOnlyLast = false;
     bool foregroundAllowsOutput = true;
+    int recognizedWeaponClass = -1;
+    int lastLoggedWeaponClass = -2;
+    std::chrono::steady_clock::time_point lastWeaponHudSample{};
 
     auto resetSelections = [&]() {
         recoilRemainder = 0.0;
@@ -321,6 +627,15 @@ void mouseThreadFunction(MouseThread& mouseThread)
         bool ammoGuardEnabled = false;
         bool safetyForegroundOnly = false;
         float recoilTargetHoldSec = 3.0f;
+        bool weaponAutoRecognize = false;
+        float weaponConfidenceThreshold = 0.90f;
+        int weaponProfile = 0;
+        int scopeProfile = 1;
+        float aimSpeedXMult = 1.0f, aimSpeedYMult = 1.0f;
+        float aimSpeedDmrMult = 1.0f, aimSpeedBoltMult = 1.0f;
+        float scopeRecoil2x = 1.69f, scopeRecoil3x = 2.46f, scopeRecoil4x = 3.27f;
+        float scopeRecoil6x = 4.90f, scopeRecoil8x = 6.50f;
+        float weaponRecoilDmr = 1.0f, weaponRecoilBolt = 1.0f;
         bool pausedNow = false;
         std::uint64_t observationGeneration = controlGeneration;
 
@@ -331,6 +646,21 @@ void mouseThreadFunction(MouseThread& mouseThread)
             ammoGuardEnabled = config.ammo_guard_enabled;
             safetyForegroundOnly = config.safety_foreground_only;
             recoilTargetHoldSec = config.recoil_target_hold_sec;
+            weaponAutoRecognize = config.weapon_auto_recognize;
+            weaponConfidenceThreshold = config.weapon_confidence_threshold;
+            weaponProfile = config.weapon_profile;
+            scopeProfile = config.scope_profile;
+            aimSpeedXMult = config.aim_speed_x_multiplier;
+            aimSpeedYMult = config.aim_speed_y_multiplier;
+            aimSpeedDmrMult = config.aim_speed_dmr_multiplier;
+            aimSpeedBoltMult = config.aim_speed_bolt_multiplier;
+            scopeRecoil2x = config.scope_recoil_2x;
+            scopeRecoil3x = config.scope_recoil_3x;
+            scopeRecoil4x = config.scope_recoil_4x;
+            scopeRecoil6x = config.scope_recoil_6x;
+            scopeRecoil8x = config.scope_recoil_8x;
+            weaponRecoilDmr = config.weapon_recoil_dmr;
+            weaponRecoilBolt = config.weapon_recoil_bolt;
         }
 
         const bool aimingNow = aiming.load();
@@ -627,6 +957,80 @@ void mouseThreadFunction(MouseThread& mouseThread)
         const bool targetSeenRecently = lastTargetSeenAt.time_since_epoch().count() != 0 &&
             graphActionNow - lastTargetSeenAt <= recoilHold;
 
+        // Identify the equipped weapon from the two right-side HUD slots about
+        // 5 times/second. The bright slot is the one in hand. A switch is only
+        // accepted when the exemplar similarity is at the configured
+        // confidence threshold (default 90%) and the class margin is clear;
+        // otherwise the previous profile is kept.
+        if (weaponAutoRecognize)
+        {
+            if (!foregroundBlocked &&
+                (lastWeaponHudSample.time_since_epoch().count() == 0 ||
+                 graphActionNow - lastWeaponHudSample >= std::chrono::milliseconds(200)))
+            {
+                lastWeaponHudSample = graphActionNow;
+                cv::Mat topSlot, bottomSlot;
+                if (WeaponHudBank::Instance().EnsureLoaded() && CaptureWeaponHudPair(topSlot, bottomSlot))
+                {
+                    const float topScore = HighlightScore(topSlot);
+                    const float bottomScore = HighlightScore(bottomSlot);
+                    const bool topActive = topScore > bottomScore * 1.05f;
+                    const bool bottomActive = bottomScore > topScore * 1.05f;
+                    if (topActive || bottomActive)
+                    {
+                        const cv::Mat& activeSlot = topActive ? topSlot : bottomSlot;
+                        WeaponHudRecognition rec;
+                        if (WeaponHudBank::Instance().Recognize(activeSlot, rec))
+                        {
+                            g_weapon_class_detected.store(rec.classId, std::memory_order_relaxed);
+                            g_weapon_confidence_pct.store(static_cast<int>(std::lround(rec.similarity * 100.0f)), std::memory_order_relaxed);
+                            if (rec.similarity >= weaponConfidenceThreshold && rec.margin >= 0.08f)
+                            {
+                                recognizedWeaponClass = rec.classId;
+                                if (lastLoggedWeaponClass != rec.classId)
+                                {
+                                    lastLoggedWeaponClass = rec.classId;
+                                    std::cerr << "[WeaponHUD] " << rec.code << " class=" << rec.classId
+                                              << " similarity=" << rec.similarity << " margin=" << rec.margin << std::endl;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            recognizedWeaponClass = -1;
+            lastWeaponHudSample = {};
+            g_weapon_class_detected.store(-1, std::memory_order_relaxed);
+            g_weapon_confidence_pct.store(0, std::memory_order_relaxed);
+        }
+
+        int effectiveWeaponClass = -1;
+        if (weaponProfile >= 1 && weaponProfile <= 4) effectiveWeaponClass = weaponProfile - 1;
+        else if (weaponAutoRecognize) effectiveWeaponClass = recognizedWeaponClass;
+        float classAimScale = 1.0f;
+        float classRecoilScale = 1.0f;
+        if (effectiveWeaponClass == 1) { classAimScale = aimSpeedDmrMult; classRecoilScale = weaponRecoilDmr; }
+        else if (effectiveWeaponClass == 2) { classAimScale = aimSpeedBoltMult; classRecoilScale = weaponRecoilBolt; }
+        float scopeRecoil = 1.0f;
+        switch (scopeProfile)
+        {
+            case 2: scopeRecoil = scopeRecoil2x; break;
+            case 3: scopeRecoil = scopeRecoil3x; break;
+            case 4: scopeRecoil = scopeRecoil4x; break;
+            case 5: scopeRecoil = scopeRecoil6x; break;
+            case 6: scopeRecoil = scopeRecoil8x; break;
+            default: scopeRecoil = 1.0f; break;
+        }
+        const double recoilMultiplier = static_cast<double>(std::clamp(classRecoilScale, 0.0f, 10.0f)) *
+            static_cast<double>(std::clamp(scopeRecoil, 0.0f, 10.0f));
+        const double aimScaleX = static_cast<double>(std::clamp(aimSpeedXMult, 0.2f, 3.0f)) *
+            static_cast<double>(std::clamp(classAimScale, 0.2f, 3.0f));
+        const double aimScaleY = static_cast<double>(std::clamp(aimSpeedYMult, 0.2f, 3.0f)) *
+            static_cast<double>(std::clamp(classAimScale, 0.2f, 3.0f));
+
         // Sample the small bottom-centre ammo strip ~20 Hz. A failed screen
         // copy keeps the previous state rather than assuming a reload finished.
         if (ammoGuardEnabled)
@@ -651,7 +1055,8 @@ void mouseThreadFunction(MouseThread& mouseThread)
 
         graphAimActive = actions.valid && actions.aim;
         if (actions.valid && actions.aim && hasNewDetection && !ammoBlocked && !foregroundBlocked && !aimInsideDeadzone)
-            for(const auto& movement:actions.movements)mouseThread.dispatchGraphMovement(movement);
+            for (const auto& movement : actions.movements)
+                mouseThread.dispatchGraphMovement(ScaleMovementAxes(movement, aimScaleX, aimScaleY));
         else if (!actions.valid || !actions.aim || ammoBlocked || foregroundBlocked || aimInsideDeadzone)
             mouseThread.clearQueuedMoves();
 
@@ -675,11 +1080,14 @@ void mouseThreadFunction(MouseThread& mouseThread)
         else
             mouseThread.releaseMouse();
 
-        if (!ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently && std::isfinite(actions.recoilStrength) && actions.recoilStrength != 0)
+        const double scaledRecoilStrength = actions.recoilStrength * recoilMultiplier;
+        if (!ammoBlocked && !foregroundBlocked && actions.valid && actions.recoil && targetSeenRecently &&
+            std::isfinite(scaledRecoilStrength) && scaledRecoilStrength != 0)
         {
             // Device counts are integers. Carry sub-count strength between
             // active ticks instead of truncating each tick's movement to zero.
-            recoilRemainder += std::clamp(actions.recoilStrength, -1000.0, 1000.0);
+            // The aim speed axis scales do not touch the recoil branch.
+            recoilRemainder += std::clamp(scaledRecoilStrength, -1000.0, 1000.0);
             const int compensation = static_cast<int>(recoilRemainder);
             recoilRemainder -= compensation;
             const double pixelsPerCount=actions.recoilPixelDeltaY/actions.recoilStrength;

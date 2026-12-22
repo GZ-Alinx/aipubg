@@ -84,6 +84,21 @@ bool Config::loadConfig(const std::string& filename)
         minSpeedMultiplier = 0.02f;
         maxSpeedMultiplier = 0.02f;
         aim_deadzone_px = 2;
+        aim_speed_x_multiplier = 1.0f;
+        aim_speed_y_multiplier = 1.0f;
+        aim_speed_dmr_multiplier = 1.0f;
+        aim_speed_bolt_multiplier = 1.0f;
+        weapon_auto_recognize = true;
+        weapon_confidence_threshold = 0.90f;
+        weapon_profile = 0;
+        scope_profile = 1;
+        scope_recoil_2x = 1.69f;
+        scope_recoil_3x = 2.46f;
+        scope_recoil_4x = 3.27f;
+        scope_recoil_6x = 4.90f;
+        scope_recoil_8x = 6.50f;
+        weapon_recoil_dmr = 1.0f;
+        weapon_recoil_bolt = 1.0f;
 
         predictionInterval = 0.02f;
         prediction_futurePositions = 20;
@@ -415,6 +430,21 @@ bool Config::loadConfig(const std::string& filename)
     minSpeedMultiplier = (float)get_double("minSpeedMultiplier", 0.02);
     maxSpeedMultiplier = (float)get_double("maxSpeedMultiplier", 0.02);
     aim_deadzone_px = (int)std::clamp<long>(get_long("aim_deadzone_px", 2), 1, 50);
+    aim_speed_x_multiplier = (float)std::clamp(get_double("aim_speed_x_multiplier", 1.0), 0.2, 3.0);
+    aim_speed_y_multiplier = (float)std::clamp(get_double("aim_speed_y_multiplier", 1.0), 0.2, 3.0);
+    aim_speed_dmr_multiplier = (float)std::clamp(get_double("aim_speed_dmr_multiplier", 1.0), 0.2, 3.0);
+    aim_speed_bolt_multiplier = (float)std::clamp(get_double("aim_speed_bolt_multiplier", 1.0), 0.2, 3.0);
+    weapon_auto_recognize = get_bool("weapon_auto_recognize", true);
+    weapon_confidence_threshold = (float)std::clamp(get_double("weapon_confidence_threshold", 0.90), 0.5, 1.0);
+    weapon_profile = (int)std::clamp<long>(get_long("weapon_profile", 0), 0, 4);
+    scope_profile = (int)std::clamp<long>(get_long("scope_profile", 1), 1, 6);
+    scope_recoil_2x = (float)std::clamp(get_double("scope_recoil_2x", 1.69), 0.0, 10.0);
+    scope_recoil_3x = (float)std::clamp(get_double("scope_recoil_3x", 2.46), 0.0, 10.0);
+    scope_recoil_4x = (float)std::clamp(get_double("scope_recoil_4x", 3.27), 0.0, 10.0);
+    scope_recoil_6x = (float)std::clamp(get_double("scope_recoil_6x", 4.90), 0.0, 10.0);
+    scope_recoil_8x = (float)std::clamp(get_double("scope_recoil_8x", 6.50), 0.0, 10.0);
+    weapon_recoil_dmr = (float)std::clamp(get_double("weapon_recoil_dmr", 1.0), 0.0, 5.0);
+    weapon_recoil_bolt = (float)std::clamp(get_double("weapon_recoil_bolt", 1.0), 0.0, 5.0);
 
     predictionInterval = (float)get_double("predictionInterval", 0.02);
     prediction_futurePositions = get_long("prediction_futurePositions", 20);
@@ -724,6 +754,21 @@ bool Config::saveConfig(const std::string& filename)
         << "minSpeedMultiplier = " << minSpeedMultiplier << "\n"
         << "maxSpeedMultiplier = " << maxSpeedMultiplier << "\n"
         << "aim_deadzone_px = " << aim_deadzone_px << "\n"
+        << "aim_speed_x_multiplier = " << aim_speed_x_multiplier << "\n"
+        << "aim_speed_y_multiplier = " << aim_speed_y_multiplier << "\n"
+        << "aim_speed_dmr_multiplier = " << aim_speed_dmr_multiplier << "\n"
+        << "aim_speed_bolt_multiplier = " << aim_speed_bolt_multiplier << "\n"
+        << "weapon_auto_recognize = " << (weapon_auto_recognize ? "true" : "false") << "\n"
+        << "weapon_confidence_threshold = " << weapon_confidence_threshold << "\n"
+        << "weapon_profile = " << weapon_profile << "\n"
+        << "scope_profile = " << scope_profile << "\n"
+        << "scope_recoil_2x = " << scope_recoil_2x << "\n"
+        << "scope_recoil_3x = " << scope_recoil_3x << "\n"
+        << "scope_recoil_4x = " << scope_recoil_4x << "\n"
+        << "scope_recoil_6x = " << scope_recoil_6x << "\n"
+        << "scope_recoil_8x = " << scope_recoil_8x << "\n"
+        << "weapon_recoil_dmr = " << weapon_recoil_dmr << "\n"
+        << "weapon_recoil_bolt = " << weapon_recoil_bolt << "\n"
 
         << std::fixed << std::setprecision(2)
         << "predictionInterval = " << predictionInterval << "\n"
@@ -990,6 +1035,10 @@ bool Config::reloadApplicationSettings(const std::string& filename)
     COPY(button_targeting);COPY(button_shoot);COPY(button_zoom);COPY(button_exit);COPY(button_pause);COPY(button_reload_config);COPY(button_open_overlay);COPY(button_restore_overlay);COPY(button_emergency_stop);COPY(enable_arrows_settings);
     COPY(overlay_opacity);COPY(overlay_ui_scale);COPY(overlay_sidebar_collapsed);COPY(overlay_exclude_from_capture);COPY(local_mcp_enabled);
     COPY(ammo_guard_enabled);COPY(safety_foreground_only);COPY(aim_deadzone_px);COPY(recoil_target_hold_sec);
+    COPY(aim_speed_x_multiplier);COPY(aim_speed_y_multiplier);COPY(aim_speed_dmr_multiplier);COPY(aim_speed_bolt_multiplier);
+    COPY(weapon_auto_recognize);COPY(weapon_confidence_threshold);COPY(weapon_profile);COPY(scope_profile);
+    COPY(scope_recoil_2x);COPY(scope_recoil_3x);COPY(scope_recoil_4x);COPY(scope_recoil_6x);COPY(scope_recoil_8x);
+    COPY(weapon_recoil_dmr);COPY(weapon_recoil_bolt);
     COPY(overlay_x);COPY(overlay_y);COPY(overlay_width);COPY(overlay_height);
     COPY(cpuCoreReserveCount);COPY(systemMemoryReserveMB);COPY(verbose);
 #ifdef USE_CUDA
