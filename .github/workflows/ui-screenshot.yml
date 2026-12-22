@@ -93,7 +93,7 @@ jobs:
           Write-Host "PrintWindow=$ok"
           # Scroll partway down to capture the added console parameters (UI scale / recoil hold).
           [W]::SetCursorPos($r.Left + [int]($w * 0.45), $r.Top + [int]($h * 0.55)) | Out-Null
-          for ($i = 0; $i -lt 4; $i++) {
+          for ($i = 0; $i -lt 1; $i++) {
             [W]::mouse_event(0x0800, 0, 0, -120 * 3, [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 50
           }
