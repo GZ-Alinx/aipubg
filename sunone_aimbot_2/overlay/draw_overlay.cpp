@@ -90,7 +90,7 @@ void draw_guide()
 {
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(OverlayTheme::ToVec4(OverlayTheme::Accent), "%s", SunZh::Zh("Quick Start (read first)"));
-    ImGui::TextWrapped("%s", SunZh::Zh("Defaults: hold Right Mouse Button to aim. Recoil and detection boxes are ON. Auto Shoot is OFF."));
+    ImGui::TextWrapped("%s", SunZh::Zh("Defaults: hold Right Mouse Button to aim. Recoil is ON; detection boxes are OFF by default (toggle them in Recognition). Auto Shoot is OFF."));
     ImGui::PopTextWrapPos();
     ImGui::Separator();
 
@@ -144,15 +144,15 @@ void draw_guide()
     GuideNote("Aim: hold the Aim trigger button (default Right Mouse Button). For no-button aiming, tick Always-on aim at the top of Basic Settings.");
     GuideNote("Recoil: tick Enable recoil compensation, then hold BOTH the Recoil trigger - zoom/ADS button and the Recoil trigger - fire button (defaults: Right + Left Mouse Button) while firing.");
     GuideNote("Auto Shoot: tick Enable auto shoot. It still needs an active Aim target and the fire trigger.");
-    GuideNote("All controls are in Basic Settings. Slider changes apply when you release the mouse. Click Apply & Save configuration at the bottom to save immediately.");
+    GuideNote("All controls are in Basic Settings. Slider changes apply when you release the mouse. Click Apply & save at the top right to save immediately.");
     ImGui::Separator();
 
     ImGui::TextUnformatted(SunZh::Zh("If it does not work"));
     GuideNote("1. No detection boxes: make sure Model file above says found and Show detection boxes on screen is ticked. The model must be yolo26s_pubg.onnx.");
-    GuideNote("2. Boxes appear but the crosshair does not move: close this menu, keep the game in front, hold the Aim trigger button, check pause is off (F3), and check Aim speed is above 0 (baseline 0.02).");
-    GuideNote("3. Recoil does not work: Enable recoil compensation must be ON and both recoil trigger buttons must be held. Check Recoil strength is above 0 (baseline 1.0).");
+    GuideNote("2. Boxes appear but the crosshair does not move: close this menu, keep the game in front, hold the Aim trigger button, check pause is off (F3), and check Aim speed is above 0 (stable baseline 0.03).");
+    GuideNote("3. Recoil does not work: Enable recoil compensation must be ON and both recoil trigger buttons must be held. Check Recoil strength is above 0 (stable baseline 1.4).");
     GuideNote("4. Other problems: open the PowerShell window and send its error lines, or send a screenshot of this page.");
-    GuideNote("Trigger buttons: change Aim trigger button, Recoil trigger - zoom/ADS button and Recoil trigger - fire button at the bottom of Basic Settings. For multi-key bindings use the Hotkeys tab.");
+    GuideNote("Trigger buttons: change Aim trigger button, Recoil trigger - zoom/ADS button and Recoil trigger - fire button in the Auto shoot & trigger buttons group of Basic Settings. For multi-key bindings use the Hotkeys tab.");
     GuideNote("Keys: F12 = open/close GUI, F2 = exit, F3 = pause aiming, F4 = reload graphs from disk.");
     GuideNote("Safety keys: F10 restores the console (forces it visible in screen capture and recenters the window); F9 pauses all output and brings the console back. Rebind F9/F10 on the Hotkeys tab. Press F3 or Resume output to continue.");
     GuideNote("Safety: Only output when PUBG is the foreground game is ON by default. If aiming stops while the game is in front, turn it off in Basic Settings > Safety.");

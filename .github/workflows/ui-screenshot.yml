@@ -97,6 +97,29 @@ jobs:
           Select-SidebarPage 2 'hotkeys.png'
           Select-SidebarPage 3 'quick-start.png'
           Select-SidebarPage 0 'simple-settings-2.png'
+          # Verify the collapsible sidebar: click the bottom chevron, capture, then expand again.
+          $collapseX = [int]($r.Left + 154 * $w / 960)
+          $collapseY = [int]($r.Top + 659 * $h / 680)
+          [W]::SetCursorPos($collapseX, $collapseY) | Out-Null
+          Start-Sleep -Milliseconds 120
+          [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 50
+          [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 600
+          $colBmp = New-Object System.Drawing.Bitmap $w, $h
+          $colG = [System.Drawing.Graphics]::FromImage($colBmp)
+          $colG.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $h))
+          $colG.Dispose()
+          $colBmp.Save((Join-Path $out 'sidebar-collapsed.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $colBmp.Dispose()
+          $expandX = [int]($r.Left + 38 * $w / 960)
+          [W]::SetCursorPos($expandX, $collapseY) | Out-Null
+          Start-Sleep -Milliseconds 80
+          [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 50
+          [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 500
+          Write-Host 'Captured sidebar-collapsed.png and expanded it again.'
           # Also capture full screen to help diagnose cropping/placement.
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $full = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height

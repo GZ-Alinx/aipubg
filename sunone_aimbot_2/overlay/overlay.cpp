@@ -305,8 +305,8 @@ static void ApplyTheme_Windows11Dark()
     c[ImGuiCol_TitleBgCollapsed] = col(OverlayTheme::SidebarBg);
     c[ImGuiCol_MenuBarBg] = col(OverlayTheme::PanelBg);
     c[ImGuiCol_ScrollbarBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_ScrollbarGrab] = col(OverlayTheme::WithAlpha(OverlayTheme::Muted, 0.62f));
-    c[ImGuiCol_ScrollbarGrabHovered] = col(OverlayTheme::WithAlpha(OverlayTheme::Text2, 0.90f));
+    c[ImGuiCol_ScrollbarGrab] = col(OverlayTheme::Line);
+    c[ImGuiCol_ScrollbarGrabHovered] = col(OverlayTheme::Muted);
     c[ImGuiCol_ScrollbarGrabActive] = col(OverlayTheme::Accent);
     c[ImGuiCol_CheckMark] = col(OverlayTheme::AccentInk);
     c[ImGuiCol_CheckboxSelectedBg] = col(OverlayTheme::Accent);
@@ -2185,7 +2185,7 @@ static HRESULT RenderOverlayFrame(bool allowAutoResize, bool allowConfigSave)
             ImGui::SetCursorScreenPos(ImVec2(contentX, contentY + headerH));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(OverlayUI::S(22.0f), 0.0f));
             ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
-            ImGui::BeginChild("##options_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+            ImGui::BeginChild("##options_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_None);
             kOverlayTabs[tabIndex].draw();
             contentExtraW = ImGui::GetScrollMaxX();
             ImGui::EndChild();

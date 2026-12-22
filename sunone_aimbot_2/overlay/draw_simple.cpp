@@ -451,7 +451,8 @@ void draw_simple_settings()
 
     const float avail = std::max(1.0f, ImGui::GetContentRegionAvail().x);
     const float gap = px(10.0f);
-    const float colW = std::max(1.0f, (avail - gap) * 0.5f);
+    const bool singleColumn = avail < px(640.0f);
+    const float colW = singleColumn ? avail : std::max(1.0f, (avail - gap) * 0.5f);
 
     // Aim assist block.
     const auto drawAim = [&]()
@@ -841,21 +842,37 @@ void draw_simple_settings()
         OverlayUI::EndSection();
     };
 
-    ImGui::BeginGroup();
-    drawAim();
-    drawTracking();
-    drawAmmo();
-    drawDisplay();
-    drawSafety();
-    ImGui::EndGroup();
-    ImGui::SameLine(0.0f, gap);
-    ImGui::BeginGroup();
-    drawRecoil();
-    drawRecognition();
-    drawWeapon();
-    drawMagnification();
-    drawAutoShoot();
-    ImGui::EndGroup();
+    if (singleColumn)
+    {
+        drawAim();
+        drawTracking();
+        drawRecoil();
+        drawRecognition();
+        drawWeapon();
+        drawAmmo();
+        drawMagnification();
+        drawDisplay();
+        drawSafety();
+        drawAutoShoot();
+    }
+    else
+    {
+        ImGui::BeginGroup();
+        drawAim();
+        drawTracking();
+        drawAmmo();
+        drawDisplay();
+        drawSafety();
+        ImGui::EndGroup();
+        ImGui::SameLine(0.0f, gap);
+        ImGui::BeginGroup();
+        drawRecoil();
+        drawRecognition();
+        drawWeapon();
+        drawMagnification();
+        drawAutoShoot();
+        ImGui::EndGroup();
+    }
 
     ImGui::EndChild();
 }
