@@ -22,7 +22,7 @@ jobs:
           name: pubg-assist-v0.18.23-prebuilt-win64
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: GZ-Alinx/sunone2-pubg-cn
+          repository: GZ-Alinx/aipubg
           path: out
 
       - name: Repack with top-level folder and publish to release
@@ -37,5 +37,5 @@ jobs:
           zip -qr -6 ../pubg-assist-v0.18.23-prebuilt-win64.zip pubg-assist-v0.18.23-prebuilt
           cd ..
           unzip -l pubg-assist-v0.18.23-prebuilt-win64.zip | head -10
-          gh release upload v0.18.23 pubg-assist-v0.18.23-prebuilt-win64.zip --repo GZ-Alinx/sunone2-pubg-cn --clobber
-          gh release view v0.18.23 --repo GZ-Alinx/sunone2-pubg-cn --json assets --jq '.assets[]|[.name,.size,.updatedAt]|@tsv'
+          gh release upload v0.18.23 pubg-assist-v0.18.23-prebuilt-win64.zip --repo GZ-Alinx/aipubg --clobber
+          gh release view v0.18.23 --repo GZ-Alinx/aipubg --json assets --jq '.assets[]|[.name,.size,.updatedAt]|@tsv'
