@@ -2682,7 +2682,11 @@ void OverlayThread()
     {std::lock_guard<std::mutex> lock(configMutex);mcpEnabled=config.local_mcp_enabled;}
     if(mcpEnabled)Overlay_StartMcp();else WorkflowMcp::stop();
 
-    SetOverlayVisible(g_overlayPreview);
+    // The DJJ login/activation gate is the first screen in normal startup and
+    // must be visible immediately (previously the overlay started hidden and
+    // only F12 revealed it, leaving first-run users with just the console).
+    const bool djjGateAtStartup = !g_overlayPreview && (DjjAuth::NeedsGate() || DjjAuth::Get().hasReceipt);
+    SetOverlayVisible(g_overlayPreview || djjGateAtStartup);
 
     for (const auto& pair : KeyCodes::key_code_map)
         key_names.push_back(pair.first);

@@ -45,6 +45,8 @@ jobs:
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
           }
           "@
           $deadline = (Get-Date).AddSeconds(60)
@@ -53,8 +55,8 @@ jobs:
             Start-Sleep -Milliseconds 500
             $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
             if (-not $proc) { break }
-            $proc.Refresh()
-            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $handle = $proc.MainWindowHandle; break }
+            $h = [WND]::FindWindow('Chrome', $null)
+            if ($h -ne [IntPtr]::Zero -and [WND]::IsWindowVisible($h)) { $handle = $h; break }
           }
           Write-Host "NORMAL_STARTUP_PID=$($p.Id) HANDLE=$handle"
           if (Test-Path $so) { Write-Host '--- stdout ---'; Get-Content $so -Tail 80 }
