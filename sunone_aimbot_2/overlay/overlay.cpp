@@ -1726,9 +1726,21 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     switch (msg)
     {
         case WM_CLOSE:
+            if (!g_overlayPreview && DjjAuth::NeedsGate())
+            {
+                DjjAuth::RequestExit();
+                shouldExit = true;
+                return 0;
+            }
             Overlay_Hide();
             return 0;
         case WM_SYSCOMMAND:
+            if ((wParam & 0xfff0) == SC_CLOSE && !g_overlayPreview && DjjAuth::NeedsGate())
+            {
+                DjjAuth::RequestExit();
+                shouldExit = true;
+                return 0;
+            }
             if ((wParam & 0xfff0) == SC_MINIMIZE || (wParam & 0xfff0) == SC_CLOSE)
             {
                 Overlay_Hide();
@@ -2263,7 +2275,9 @@ static void DrawDjjLoginGateScreen()
         popFieldStyle();
         y += S(48.0f);
 
+        const float passwordLabelY = y;
         label("Password");
+        if (DrawGateTextButton(showPassword ? "Hide password" : "Show password", ImVec2(formX + formW - S(76.0f), passwordLabelY - S(2.0f)), S(76.0f), OverlayTheme::Text2, "##toggle_pw")) showPassword = !showPassword;
         pushFieldStyle();
         ImGui::SetCursorScreenPos(ImVec2(formX, y));
         ImGui::SetNextItemWidth(formW);
@@ -2280,9 +2294,7 @@ static void DrawDjjLoginGateScreen()
         ImGui::SetCursorScreenPos(ImVec2(formX, y));
         ImGui::Checkbox(SunZh::Zh("Keep me signed in on this device"), &remember);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", SunZh::Zh("Keeps the session on this Windows account. Do not use on a shared computer."));
-        ImGui::SetCursorScreenPos(ImVec2(formX + formW - S(68.0f), y - S(2.0f)));
-        if (DrawGateTextButton(showPassword ? "Hide password" : "Show password", ImVec2(formX + formW - S(72.0f), y), S(72.0f), OverlayTheme::Text2, "##toggle_pw")) showPassword = !showPassword;
-        y += S(36.0f);
+        y += S(62.0f); // custom Win11 toggle row is 58px tall at 100% scale
 
         if (!auth.lastError.empty())
         {

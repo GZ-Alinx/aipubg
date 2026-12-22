@@ -55,6 +55,7 @@ jobs:
           if ($handle -eq [IntPtr]::Zero) { throw 'DJJ login window was not created' }
           [WL]::ShowWindow($handle, 5) | Out-Null
           [WL]::SetForegroundWindow($handle) | Out-Null
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(20, 20)
           Start-Sleep -Seconds 3
           $r = New-Object WL+RECT
           [WL]::GetWindowRect($handle, [ref]$r) | Out-Null
